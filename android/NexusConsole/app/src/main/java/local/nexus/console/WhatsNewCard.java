@@ -24,15 +24,15 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Apri un'app: la sua icona vola al suo posto. La chiudi: torna a casa",
-        "Animazioni intere anche con il risparmio energetico acceso"
+        "Il PC si accende solo dalla rete di casa tua, riconosciuta davvero",
+        "Prima cerca, poi dice una cosa sola: quella certa"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.141.0";
+    static final String PICTURED = "1.142.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 

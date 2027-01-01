@@ -222,24 +222,27 @@ function useServiceStatus() {
     let alive = true;
     let timer = 0;
     let startingSince = 0;
+    let doubted = false;
     // Offline si riprova ogni 5 s per sbloccare l'invio appena il PC torna; online ogni 30 s.
     const check = async () => {
       window.clearTimeout(timer);
       let next = navigator.onLine === false ? 'offline' : await platform.status().catch(() => 'offline' as const);
       if (!alive) return;
+      // Una lettura caduta da sola (Wi-Fi che cambia, server che riparte) non basta per dirlo irraggiungibile: si riguarda subito.
+      if (next === 'offline' && !doubted) { doubted = true; timer = window.setTimeout(check, 1_200); return; }
+      doubted = next === 'offline';
       // Un'accensione che non finisce mai non è un'accensione.
       startingSince = next === 'preparing' ? startingSince || Date.now() : 0;
       if (startingSince && Date.now() - startingSince > STARTING_LIMIT_MS) next = 'offline';
       setStatus(next);
       timer = window.setTimeout(check, next === 'ready' ? 30_000 : 5_000);
     };
-    const lost = () => { window.clearTimeout(timer); setStatus('offline'); timer = window.setTimeout(check, 5_000); };
     const visible = () => { if (document.visibilityState === 'visible') void check(); };
     void check();
     window.addEventListener('online', check);
-    window.addEventListener('offline', lost);
+    window.addEventListener('offline', check);
     document.addEventListener('visibilitychange', visible);
-    return () => { alive = false; window.clearTimeout(timer); window.removeEventListener('online', check); window.removeEventListener('offline', lost); document.removeEventListener('visibilitychange', visible); };
+    return () => { alive = false; window.clearTimeout(timer); window.removeEventListener('online', check); window.removeEventListener('offline', check); document.removeEventListener('visibilitychange', visible); };
   }, []);
   return status;
 }

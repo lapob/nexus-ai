@@ -1116,7 +1116,7 @@
   .avatar::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--surface); background: oklch(80% .15 160); transition: background var(--dur-swap); }
   .avatar[data-status='offline']::after { background: oklch(64% .2 25); }
   .avatar[data-status='paused']::after { background: var(--mist); }
-  .avatar[data-status='preparing']::after, .avatar[data-status='unknown']::after { background: oklch(82% .14 85); }
+  .avatar[data-status='preparing']::after { background: oklch(82% .14 85); }
   /* Il menu si apre a destra della colonna, mai tagliato. */
   .profile-menu { position: absolute; z-index: 50; left: calc(100% + 12px); bottom: 0; width: 240px; max-width: calc(100vw - 100px); display: grid; gap: 2px; padding: 6px; border-radius: 14px; transform-origin: 0 100%;
     box-shadow: 0 24px 60px -18px #000d, 0 0 0 1px color-mix(in oklab, var(--cyan) 10%, transparent); }
@@ -1793,7 +1793,9 @@
     background: conic-gradient(from 0deg, transparent 0 55%, color-mix(in oklab, var(--ring) 85%, transparent) 80%, var(--ring) 92%, transparent 100%);
     mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
     animation: avatar-orbit 3.6s linear infinite; }
-  .avatar[data-status='preparing'] .avatar-ring, .avatar[data-status='unknown'] .avatar-ring { --ring: var(--attention); }
+  .avatar[data-status='preparing'] .avatar-ring { --ring: var(--attention); }
+  /* Prima della risposta l'anello cerca senza dire nulla. */
+  .avatar[data-status='unknown'] .avatar-ring { --ring: var(--mist); }
   .avatar[data-status='offline'] .avatar-ring { --ring: var(--danger); animation: none; background: color-mix(in oklab, var(--danger) 55%, transparent); }
   /* Spenta: l'anello è fermo e quieto, non è un guasto. */
   .avatar[data-status='paused'] .avatar-ring { --ring: var(--mist); animation: none; background: color-mix(in oklab, var(--mist) 40%, transparent); }

@@ -25,7 +25,7 @@ final class WatchWake {
     private static final long ROLL_CALL_MS = 700L;
     private long followedAt;
     private long sentAt;
-    private boolean sending, unanswered;
+    private boolean sending, unanswered, told;
 
     /** Il telefono accende e il polso mostra la stessa accensione, e viceversa; il PC pronto fa ripartire la ricerca. */
     private final WakeEcho echo;
@@ -108,18 +108,30 @@ final class WatchWake {
     }
 
     /** {@code byWifi}: il PC risponde proprio da questo Wi-Fi, e lasciarlo ora farebbe cadere il collegamento. */
-    void answered(boolean byWifi) { echo.close(); WakeJob.stop(context); WakeMemory.clear(context); sentAt = 0L; unanswered = false; if (!byWifi) release(); }
+    void answered(boolean byWifi) { echo.close(); WakeJob.stop(context); WakeMemory.clear(context); sentAt = 0L; told = unanswered = false; if (!byWifi) release(); }
 
     /** Rete del PC ({@link WakeOnLan#place}). */
     int place() { return WakeOnLan.known(context) ? WakeOnLan.place(context, changed) : WakeOnLan.NO_LAN; }
 
-    /** In casa la macchina accetta la connessione ma il server tarda: è accesa e occupata. */
-    boolean busy() { return HomeSign.up() && place() == WakeOnLan.SAME_LAN; }
+    boolean ready() { return !sending && (told || echo.settled()) && !HomeSign.up() && WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.SAME_LAN; }
 
-    boolean ready() { return !sending && echo.settled() && !HomeSign.up() && !HomeSign.unsure() && WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.SAME_LAN; }
+    /**
+     * Non si può ancora dire com'è il PC: la rete non è riconosciuta, la macchina non ha finito di tacere o forse il
+     * telefono la sta già accendendo. Una volta detto, resta detto finché un fatto nuovo non lo smentisce.
+     */
+    boolean unsure() {
+        int place = place();
+        boolean home = place == WakeOnLan.SAME_LAN;
+        if (place == WakeOnLan.CHECKING || home && HomeSign.up()) told = false;
+        else if (!home || echo.settled() && HomeSign.silent()) told = true;
+        return !told && !unanswered;
+    }
 
-    /** Si potrebbe accendere, ma prima si sta chiedendo al telefono se lo sta già facendo. */
-    boolean asking() { return (!echo.settled() || HomeSign.unsure()) && place() == WakeOnLan.SAME_LAN; }
+    /** Si ricomincia a cercare: ciò che si era detto non vale più. */
+    void forget() { told = unanswered = false; HomeSign.forget(); }
+
+    /** Sul suo Wi-Fi, che non è quello del PC. */
+    boolean elsewhere() { return LinkRoute.throughPhone(context) == null && place() == WakeOnLan.ELSEWHERE; }
 
     /** La VPN dell'orologio non lascia raggiungere la rete di casa. */
     boolean blocked() { return WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.VPN_BLOCKS; }

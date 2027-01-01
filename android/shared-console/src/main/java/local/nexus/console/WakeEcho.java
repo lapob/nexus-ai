@@ -236,7 +236,8 @@ final class WakeEcho {
             start("nexus-echo-door", () -> WakeWire.attend(door, mine.secret, SystemClock::elapsedRealtime, word -> {
                 if (word.kind == WakeWire.WAKING) main.post(() -> { if (mine == ear) learn(word.since); });
                 long own = WakeMemory.since(context);
-                return own > 0L ? own : word.kind == WakeWire.WAKING ? word.since : 0L;
+                if (own > 0L) return own;
+                return word.kind == WakeWire.WAKING ? word.since : WakeOnLan.place(context, () -> { }) == WakeOnLan.SAME_LAN ? -1L : 0L;
             }));
         } catch (IOException busy) { /* resta la rete di casa */ }
     }
@@ -261,6 +262,7 @@ final class WakeEcho {
                 main.post(() -> {
                     if (over) return;
                     if (word != null && word.kind == WakeWire.WAKING) learn(word.since);
+                    if (word != null && word.kind != WakeWire.ASK) WakeOnLan.vouched();
                     settle();
                 });
                 try { sleep(KNOCK_MS); } catch (InterruptedException sooner) { /* c'è qualcosa da dire adesso, o si chiude */ }

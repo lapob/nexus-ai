@@ -227,7 +227,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         long away = pausedAt == 0L ? 0L : android.os.SystemClock.elapsedRealtime() - pausedAt;
         pausedAt = 0L;
         // Dopo un'assenza lunga la pagina di prima non dice più nulla di certo: si rientra dall'avvio, nello stesso punto.
-        if (currentScreen == SCREEN_DASHBOARD && dashboardVisible && session.signedIn() && Opening.stale(away)) showConnecting();
+        if (currentScreen == SCREEN_DASHBOARD && dashboardVisible && session.signedIn() && Opening.stale(away)) showConnecting(true);
+        if (currentScreen == SCREEN_OFFLINE) gate.returned(away);
         if (currentScreen == SCREEN_POWER) power.resumed(away);
         else if (!session.signedIn()) main.post(reconnect);
         else if (currentScreen == SCREEN_DASHBOARD && dashboardVisible) {
@@ -573,9 +574,12 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         main.postDelayed(() -> { if (foreground && !dashboardVisible && currentScreen == SCREEN_DASHBOARD && !opening.ready()) showOffline(); }, opening.left());
     }
 
-    private void showConnecting() {
+    private void showConnecting() { showConnecting(false); }
+
+    /** {@code back}: si torna dopo un'assenza, e la pagina di prima non deve vedersi nemmeno mentre se ne va. */
+    private void showConnecting(boolean back) {
         dashboard.rememberDashboardPosition();
-        if (dashboardVisible) shell.launchFromEmblem();
+        if (dashboardVisible && !back) shell.launchFromEmblem();
         currentScreen = SCREEN_CONNECTING;
         dashboardVisible = false;
         main.removeCallbacks(refresh);
@@ -637,7 +641,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         long wait = dashboardVisible ? 0L : opening.hold(snapshot);
         if (wait == 0L) { showDashboard(snapshot); return; }
         answer = snapshot;
-        connecting.advance(opening.done());
+        if (gate.isRendered()) gate.answered(opening.done()); else connecting.advance(opening.done());
         if (!opening.ready()) session.request("GET", "/api/presence/status", null, true, opening::desktop, true, () -> { });
         main.removeCallbacks(enter);
         main.postDelayed(enter, wait);
@@ -662,6 +666,7 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         dashboardVisible = true;
         gate.arrived();
         gate.rest();
+        doubtedAt = 0L;
         telemetryFailures = 0;
         lastTelemetryAt = System.currentTimeMillis();
         // Connesso con Control aperto: il ritorno del PC si vede qui, l'avviso in background non serve più.
@@ -789,14 +794,15 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (networked()) telemetryFailures++;
         // Server o PC persi: dopo pochi tentativi la dashboard (e con essa ogni
         // comando) lascia il posto al varco, che distingue i due casi.
-        if (telemetryFailures >= 3 && currentScreen == SCREEN_DASHBOARD && foreground) {
+        boolean lost = telemetryFailures >= 3 || telemetryFailures >= 2 && doubtedAt > 0L && android.os.SystemClock.elapsedRealtime() - doubtedAt > LOST_MS;
+        if (lost && currentScreen == SCREEN_DASHBOARD && foreground) {
             showOffline();
             return;
         }
         if (telemetryFailures >= 2 && currentScreen == SCREEN_DASHBOARD && foreground) {
             dim();
         }
-        if (currentScreen == SCREEN_DASHBOARD && foreground) main.postDelayed(refresh, 1500);
+        if (currentScreen == SCREEN_DASHBOARD && foreground) main.postDelayed(refresh, doubtedAt > 0L ? LATE_MS : 1_500L);
     }
 
     /** Luce piena, subito: sta per arrivare un'altra schermata. */
@@ -811,6 +817,8 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (dimmed) glow(1f);
         dimmed = false;
         reflectServerLoad(snapshot);
+        doubtedAt = 0L;
+        main.removeCallbacks(late);
         telemetryFailures = 0;
         lastTelemetryAt = System.currentTimeMillis();
         dashboard.update(snapshot);
@@ -916,7 +924,18 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
         if (!arrived.isEmpty()) main.postDelayed(deliver, FRAME_MS);
     }
 
-    @Override public void onConnectionLost() { showOffline(); }
+    /** Una sola richiesta caduta non basta per lasciare la pagina: si verifica subito, e decide la verifica. */
+    @Override public void onConnectionLost() { if (dashboardShowing()) doubt(); else showOffline(); }
+
+    private long doubtedAt;
+    private static final long LATE_MS = 900L, LOST_MS = 6_000L;
+    private final Runnable late = () -> { if (foreground && dashboardShowing() && telemetryFailures > 0) dim(); };
+
+    private void doubt() {
+        if (telemetryFailures == 0) { telemetryFailures = 1; doubtedAt = android.os.SystemClock.elapsedRealtime(); main.postDelayed(late, LATE_MS); }
+        main.removeCallbacks(refresh);
+        main.post(refresh);
+    }
 
     /** Un comando rifiutato mentre si guarda il cruscotto non ha nulla da ricaricare; una conferma aperta invece va chiusa. */
     @Override public void onRefused(boolean command) {
@@ -1015,15 +1034,12 @@ public final class NativeMainActivity extends androidx.activity.ComponentActivit
     }
 
     /**
-     * Congedo del server o silenzio del flusso: una sola verifica immediata, poi il varco. Prima servivano
-     * fino a ~55 s (35 s di attesa del flusso e tre tentativi falliti) per accorgersi del PC spento.
+     * Congedo del server o silenzio del flusso: due verifiche ravvicinate, poi il varco. Un server che riparte o un Wi-Fi
+     * che cambia banda rispondono alla seconda, e la pagina resta dov'è.
      */
     @Override public void onServerGone() {
         if (!foreground || currentScreen != SCREEN_DASHBOARD) return;
-        main.removeCallbacks(refresh);
-        telemetryFailures = Math.max(telemetryFailures, 2);
-        dim();
-        main.post(refresh);
+        doubt();
         main.postDelayed(this::startLiveTelemetry, 2_500);
     }
 

@@ -444,6 +444,8 @@ final class ConsoleShell {
     }
 
     private boolean dockShown;
+    /** Quando la pagina arriva sotto il segno che sale: i comandi la aspettano. */
+    private long arrivesAt;
 
     /** Il dock sale entrando e scende uscendo; con la tastiera o senza animazioni compare e basta. */
     private void moveDock(boolean visible) {
@@ -461,7 +463,7 @@ final class ConsoleShell {
         }
         powerDock.setVisibility(View.VISIBLE);
         // Prima finisce di scendere la tastiera, poi salgono i pulsanti: insieme si vedevano uno sopra l'altra.
-        long fall = visible ? Math.max(0L, keyboardGoneAt + KEYBOARD_FALL_MS - android.os.SystemClock.uptimeMillis()) : 0L;
+        long fall = visible ? Math.max(0L, Math.max(arrivesAt, keyboardGoneAt + KEYBOARD_FALL_MS) - android.os.SystemClock.uptimeMillis()) : 0L;
         powerDock.animate().setStartDelay(fall).alpha(visible ? 1f : 0f).translationY(visible ? 0f : away)
             .setDuration(motion.duration(visible ? NexusMotion.SPRING : NexusMotion.EXIT))
             .setInterpolator(visible ? motion.spring() : motion.standard())
@@ -915,7 +917,10 @@ final class ConsoleShell {
         // Tolto dalla scena e ridisegnato sopra: le pagine cambiano sotto, lui no.
         area.getOverlay().add(core);
         navigation.setAlpha(0f);
-        navigation.animate().alpha(1f).setStartDelay(motion.duration(NexusMotion.PRESS)).setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.standard()).start();
+        // Intestazione, pagina e comandi arrivano insieme, quando il segno è quasi al suo posto.
+        arrivesAt = android.os.SystemClock.uptimeMillis() + motion.duration(NexusMotion.EXIT);
+        if (dockShown) { powerDock.setAlpha(0f); moveDock(true); }
+        navigation.animate().alpha(1f).setStartDelay(motion.duration(NexusMotion.EXIT)).setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.standard()).start();
         core.postOnAnimation(() -> {
             View mark = navigation.findViewWithTag("emblem");
             if (mark == null) { area.getOverlay().remove(core); return; }
@@ -980,7 +985,7 @@ final class ConsoleShell {
         // risparmio energetico o quando le animazioni di sistema sono spente.
         // Mentre il segno sale la pagina aspetta: nulla gli passa sotto.
         boolean settling = connected != null && !landing;
-        content.setAlpha(settling ? 0f : landing ? .06f : enter ? .2f : 1f);
+        content.setAlpha(settling || landing ? 0f : enter ? .2f : 1f);
         content.setScaleX(enter ? 1f : NexusMotion.CONTENT_START_SCALE);
         content.setScaleY(enter ? 1f : NexusMotion.CONTENT_START_SCALE);
         // Tornando da un comando la pagina riemerge da dove era arretrata, senza scorrere di lato.
@@ -988,14 +993,14 @@ final class ConsoleShell {
         content.setTranslationY(still ? 0f : dp(4));
         content.setTranslationX(still ? 0f : reverse ? -dp(NexusMotion.CONTENT_TRAVEL_DP) : dp(NexusMotion.CONTENT_TRAVEL_DP));
         // Annullando un comando la pagina riemerge intera: con l'onda restava vuota per qualche istante.
-        if (enter && !landing && host.dashboardShowing()) cascadeChildren(content, generation, settling ? NexusMotion.EXIT : NexusMotion.PRESS / 2);
+        if (enter && !landing && host.dashboardShowing()) cascadeChildren(content, generation, settling ? NexusMotion.PRESS : NexusMotion.PRESS / 2);
         content.postOnAnimation(() -> {
             if (host.isClosed() || generation != contentSwapGeneration) {
                 settleContent();
                 return;
             }
             content.animate()
-                .setStartDelay(settling ? motion.duration(NexusMotion.EXIT) : landing ? motion.duration(NexusMotion.PRESS) * 2 / 3 : 0L)
+                .setStartDelay(settling ? motion.duration(NexusMotion.EXIT) : landing ? motion.duration(NexusMotion.PRESS) : 0L)
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)

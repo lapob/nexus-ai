@@ -277,7 +277,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   assert.doesNotMatch(activity, /"settings", "Impostazioni", "settings"/);
   assert.match(activity, /import local\.nexus\.motion\.NexusMotion/);
   assert.match(activity, /new PathInterpolator\(NexusMotion\.EMPHASIZED_X1/);
-  assert.match(activity, /content\.setAlpha\(settling \? 0f : landing \? \.06f : enter \? \.2f : 1f\)/, 'cambiando superficie la pagina è subito piena');
+  assert.match(activity, /content\.setAlpha\(settling \|\| landing \? 0f : enter \? \.2f : 1f\)/, 'cambiando superficie la pagina è subito piena');
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'android/shared-console/src/main/java/local/nexus/console/ui/BackScene.java'), 'utf8'), /\.setAlpha\([^)]*(?:glimpse|near)/, 'tra una sezione e l\'altra nessuna trasparenza');
   assert.match(consoleBuild, /shared-motion\/src\/main\/java/);
   assert.match(sharedMotion, /public static final int ENTER = 300/);
@@ -303,7 +303,7 @@ test('NexusNXS Control offre controlli applicativi e server espliciti e sicuri',
   const planLimit = Number(read('src/remote/remote-session-gateway.js').match(/id: 'presence-plan'[^}]*limit: (\d+)/)[1]);
   assert.ok(perMinute < planLimit, 'Control resta sotto il limite del server');
   // Nessuna verifica manuale: la telemetria live e il varco offline classificano da soli.
-  assert.match(activity, /telemetryFailures >= 3 && currentScreen == SCREEN_DASHBOARD/);
+  assert.match(activity, /boolean lost = telemetryFailures >= 3 \|\|[^\n]*\n\s*if \(lost && currentScreen == SCREEN_DASHBOARD && foreground\)/);
   assert.match(activity, /\/api\/presence\/status/);
   assert.match(activity, /applyDesktopControlState/);
   // Control è tutta in italiano: ore a 24 h e mesi in italiano anche con il telefono in un'altra lingua.
@@ -541,12 +541,12 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   assert.match(stage, /title\.setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_POLITE\)/);
   assert.match(stage, /boolean inPlace = onScreen\(\) && wide == builtWide;/);
   assert.match(connecting, /stage\.present\(OWNER, spec, entrance\)/);
-  assert.match(controlFile('OfflineGate.java'), /shell\.stage\(\)\.present\(OWNER, spec\(\), true\)/);
+  assert.match(controlFile('OfflineGate.java'), /shell\.stage\(\)\.present\(OWNER, spec, true\)/);
   assert.match(controlFile('PowerConfirmations.java'), /shell\.stage\(\)\.present\(DISCONNECTED, spec, true\)/);
   assert.doesNotMatch(controlFile('OfflineGate.java'), /swapContent/, 'il varco non ricostruisce lo schermo a ogni stato');
   // Un solo nucleo per tutti gli stati; il tocco apre i dettagli e la scena si risistema con una sola misura.
   assert.equal((stage.match(/new ControlCoreView\(/g) || []).length, 1);
-  assert.match(stage, /spec\.structure\(\)\.equals\(structure\)\) \{ update\(spec, animate\); enterFromCommand\(inPlace\); return; \}/);
+  assert.match(stage, /if \(!animate \|\| !words && !middle\) \{/, 'parole e centro cambiano solo se cambiano davvero');
   assert.match(stage, /detail\.setVisibility\(show \|\| detail\.length\(\) == 0 \? View\.GONE : View\.VISIBLE\);\s*facts\.setVisibility\(show \? View\.VISIBLE : View\.GONE\);/, 'si misura solo ciò che si vede');
   assert.doesNotMatch(stage, /ValueAnimator/, 'nessuna misura a ogni fotogramma: si muove solo il compositor');
   const shownText = (connecting.match(/"[^"]*"/g) || []).join(' ');
@@ -554,7 +554,7 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   // Varco: conto alla rovescia reale del prossimo controllo, fermo fuori schermo.
   const gate = controlFile('OfflineGate.java');
   assert.match(gate, /nextProbeAt = probeEndedAt \+ delayMs;\s*main\.postDelayed\(gateProbe, delayMs\);/);
-  assert.match(gate, /if \(pulseLine == null \|\| !gateOnScreen\(\)\) return;/);
+  assert.match(gate, /if \(pulseLine == null \|\| answered \|\| !gateOnScreen\(\)\) return;/);
   assert.match(stage, /pulse\.setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_NONE\)/, 'la riga che cambia ogni secondo non viene riletta da TalkBack');
   assert.match(gate, /pulseLine = shell\.stage\(\)\.pulseLine\(\);/);
 });
@@ -644,12 +644,14 @@ test('Control: accensione del PC solo dalla sua stessa rete, varco in una scherm
   assert.match(wake, /if \(!local\.home\) return ELSEWHERE;/);
   // Con la VPN attiva Android dà al tunnel gli stessi trasporti del Wi-Fi: non è mai la rete di casa.
   assert.match(wake, /caps\.hasTransport\(NetworkCapabilities\.TRANSPORT_VPN\)\) continue;/);
-  assert.match(wake, /if \(bound \|\| local\.owns\(socket\.getLocalAddress\(\)\)\) return socket;/, 'senza vincolo si controlla da dove esce');
+  assert.match(wake, /socket\.close\(\); \}\s*for \(LinkAddress entry : local\.link\.getLinkAddresses\(\)\)/, 'senza vincolo parte dall\'indirizzo di casa');
   assert.match(wake, /place\(context, \(\) -> \{ \}\) != SAME_LAN\) \{ main\.post\(\(\) -> done\.sent\(false\)\); return; \}/, 'ricontrollo all\'invio');
-  // Un'altra rete con gli stessi indirizzi e un router muto non è casa: serve proprio l'impronta.
-  assert.match(wake, /if \(router\.isEmpty\(\)\) return ELSEWHERE;/);
-  assert.match(wake, /if \(!found\.isEmpty\(\)\) return found\.equals\(router\) \? SAME_LAN : ELSEWHERE;\s*\}\s*\} catch \(IOException silent\) \{[^}]*\}\s*\}\s*return ELSEWHERE;|if \(!found\.isEmpty\(\)\) return found\.equals\(router\) \? SAME_LAN : ELSEWHERE;\s*\} catch \(IOException silent\) \{[^}]*\}\s*\}\s*return ELSEWHERE;/);
-  assert.equal((wake.match(/\? SAME_LAN/g) || []).length, 2, 'nessun altro modo di dirsi a casa');
+  // Un'altra rete con gli stessi indirizzi, lo stesso modello di router o un router muto non è casa: serve proprio il suo segno.
+  assert.match(wake, /if \(sign\.isEmpty\(\)\) return ELSEWHERE;/);
+  assert.match(wake, /if \(!found\.isEmpty\(\)\) return found\.equals\(sign\) \? SAME_LAN : ELSEWHERE;/);
+  assert.match(wake, /verdict = found == CHECKING && !doubt \? ELSEWHERE : found;/, 'un router che continua a tacere non è casa');
+  assert.equal((wake.match(/\? SAME_LAN/g) || []).length, 1, 'nessun altro modo di dirsi a casa');
+  assert.doesNotMatch(wake + read('src/remote/wake-target.js'), /node:tls|getPeerCertificate|clientHello/, 'il certificato è uguale in molte case');
   // Una ridotta a icona torna davanti con un tocco solo, dalla riga o dal suo tasto; e lo scuotimento si ascolta solo a schermo.
   assert.match(controlFile('AppRow.java'), /if \(tucked\) \{ actions\.show\(id\); return; \}/);
   assert.match(controlFile('DesktopApps.java'), /look\.front = look\.open && !look\.tucked/);
@@ -661,9 +663,8 @@ test('Control: accensione del PC solo dalla sua stessa rete, varco in una scherm
   // Un PC acceso ma occupato accetta la connessione: non si propone di accenderlo.
   assert.match(controlFile('OfflineGate.java'), /canWake\(\) \{[^}]*!HomeSign\.up\(\)/);
   assert.match(controlFile('HomeDusk.java'), /SAME_LAN && HomeSign\.up\(\)\) return;/);
-  assert.match(wake, /if \(at \+ 4 \+ length > data\.length\) break;/, 'lettura del saluto entro i dati ricevuti');
   const gate = controlFile('OfflineGate.java');
-  assert.match(gate, /place == WakeOnLan\.SAME_LAN; \}/);
+  assert.match(gate, /place == WakeOnLan\.SAME_LAN;\s*\}/);
   assert.doesNotMatch(gate, /Wi-Fi di casa/);
   assert.match(gate, /if \(ready\) \{\s*spec\.holdAction = this::wakePc;/, 'si accende tenendo premuto l\'emblema');
   assert.doesNotMatch(gate, /Action\("wake"/, 'nessun pulsante per accendere');
@@ -742,7 +743,9 @@ test('Control è una cosa sola: il segno vola tra centro e intestazione e non la
   const shell = read(app + 'ConsoleShell.java'), activity = read(app + 'NativeMainActivity.java');
   assert.match(shell, /connected != null\) settleInHeader\(connected\)/, 'dall\'avvio il segno raggiunge il nome del PC');
   assert.match(shell, /onAnimationEnd\([^)]*\) \{ mark\.setAlpha\(1f\); area\.getOverlay\(\)\.remove\(core\)/, 'anche interrotto, il volo lascia l\'intestazione completa');
-  assert.equal(activity.match(/if \(dashboardVisible\) shell\.launchFromEmblem\(\);/g).length, 2, 'attesa e PC spento nascono dall\'intestazione');
-  assert.match(read(app + 'OfflineGate.java'), /spec\.pc = server \? ControlCoreView\.PC_LIT : waking \|\| gateKind == PROBING \? ControlCoreView\.PC_SOUGHT : ControlCoreView\.PC_DARK/);
+  assert.match(activity, /if \(dashboardVisible\) shell\.launchFromEmblem\(\);/, 'il PC spento nasce dall\'intestazione');
+  assert.match(activity, /if \(dashboardVisible && !back\) shell\.launchFromEmblem\(\);/, 'al ritorno la pagina di prima non si rivede');
+  assert.match(activity, /onConnectionLost\(\) \{ if \(dashboardShowing\(\)\) doubt\(\); else showOffline\(\); \}/, 'una richiesta caduta non basta per uscire');
+  assert.match(read(app + 'OfflineGate.java'), /spec\.pc = server \? ControlCoreView\.PC_LIT : waking \|\|[^\n]*\? ControlCoreView\.PC_SOUGHT : ControlCoreView\.PC_DARK/);
   assert.match(read(wear + 'WatchScene.java'), /core\.setPc\(spec\.pc\)/, 'stessa figura al polso');
 });

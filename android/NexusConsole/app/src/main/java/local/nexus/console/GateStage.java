@@ -91,6 +91,8 @@ final class GateStage {
         final List<Action> actions = new ArrayList<>();
         /** Pulsanti minori sotto i principali (es. «Annulla»). */
         final List<Action> secondary = new ArrayList<>();
+        /** Si torna dopo un'assenza: lo stato di prima non deve vedersi nemmeno mentre sfuma. */
+        boolean instant;
         /** Riga viva aggiornata da chi possiede la scena. */
         boolean pulse;
         /** Tocco sull'emblema (per TalkBack: azione con questo nome); null se non serve. */
@@ -102,6 +104,8 @@ final class GateStage {
 
         /** Niente da leggere né da toccare: c'è solo il nucleo. */
         private boolean bare() { return title.isEmpty() && detail.isEmpty() && !pulse && actions.isEmpty() && secondary.isEmpty(); }
+
+        private String centre() { return badge != null ? badge + mood : counter != null ? "#" : ""; }
 
         private String structure() {
             StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(pulse);
@@ -125,7 +129,7 @@ final class GateStage {
     private LinearLayout sceneView, columnView, facts, actions, secondary;
     private TextView title, detail, pulse;
     private boolean factsVisible, anchored, placed;
-    private String structure = "";
+    private String structure = "", centre = "";
     /** Stato in arrivo mentre il blocco sta sfumando: vale sempre l'ultimo. */
     private Spec pending;
     private long ringFrom, ringUntil;
@@ -160,24 +164,35 @@ final class GateStage {
             generation = shell.contentGeneration();
             if (spec.awakens && !shell.launched()) emblem.awaken();
         }
-        boolean animate = inPlace && motion.enabled();
+        boolean animate = inPlace && motion.enabled() && !spec.instant;
         emblem.setMood(spec.mood.tone, spec.mood.energy, spec.mood.life, animate);
         emblem.setRing(ringFrom, ringUntil);
         emblem.setSteps(spec.done, spec.steps);
         emblem.setPc(spec.pc);
-        setCenter(spec, animate);
         gesture.set(spec.emblemAction, spec.emblemActionLabel, spec.holdAction, spec.holdLabel);
-        if (pending != null) { pending = spec; return; }
-        if (!animate || spec.structure().equals(structure)) { update(spec, animate); enterFromCommand(inPlace); return; }
+        if (pending != null && animate) { pending = spec; return; }
+        boolean words = !spec.structure().equals(structure), middle = !spec.centre().equals(centre);
+        if (!animate || !words && !middle) {
+            pending = null;
+            columnView.animate().cancel();
+            columnView.setAlpha(1f);
+            setCenter(spec, animate);
+            update(spec, animate);
+            enterFromCommand(inPlace);
+            return;
+        }
+        // Prima se ne va ciò che c'era, parole e segno insieme, poi arriva il nuovo: mai due stati nello stesso istante.
         pending = spec;
         int shownAt = generation;
         columnView.animate().cancel();
-        columnView.animate().setStartDelay(0L).alpha(0f).setDuration(motion.duration(NexusMotion.QUICK)).setInterpolator(motion.standard()).start();
+        if (middle) { fade(badge, false, true); fade(counter, false, true); }
+        if (words) columnView.animate().setStartDelay(0L).alpha(0f).setDuration(motion.duration(NexusMotion.QUICK)).setInterpolator(motion.standard()).start();
         // Un timer, non la fine dell'animazione: se il sistema la interrompe, la scena resterebbe allo stato di prima.
         columnView.postDelayed(() -> {
             Spec next = pending;
             pending = null;
             if (next == null || shownAt != generation) return;
+            setCenter(next, true);
             apply(next);
             showFacts(next.factsShown);
             columnView.animate().alpha(1f).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
@@ -197,12 +212,13 @@ final class GateStage {
         if (onScreen() && !text.contentEquals(counter.getText())) counter.setText(text);
     }
 
-    private static final int TEXT_LEAD_MS = 190;
+    private static final int TEXT_LEAD_MS = 230;
 
     private void setCenter(Spec spec, boolean animate) {
+        centre = spec.centre();
         emblem.setHollow(spec.badge != null || spec.counter != null, animate);
-        if (spec.badge != null && !spec.badge.equals(badge.getTag())) {
-            badge.setTag(spec.badge);
+        if (spec.badge != null && !centre.equals(badge.getTag())) {
+            badge.setTag(centre);
             badge.setImageDrawable(new NexusGlyphDrawable(motion, spec.badge, ControlCoreView.blend(spec.mood.tone, Color.WHITE, .55f), ui.dp(34)));
         }
         if (spec.counter != null) counter.setText(spec.counter);
@@ -212,7 +228,7 @@ final class GateStage {
 
     private void fade(View view, boolean shown, boolean animate) {
         view.animate().cancel();
-        if (animate) view.animate().alpha(shown ? 1f : 0f).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
+        if (animate) view.animate().alpha(shown ? 1f : 0f).setDuration(motion.duration(shown ? NexusMotion.ENTER : NexusMotion.QUICK)).setInterpolator(motion.standard()).start();
         else view.setAlpha(shown ? 1f : 0f);
     }
 
@@ -237,7 +253,7 @@ final class GateStage {
 
     private void build(boolean wide) {
         builtWide = wide;
-        structure = "";
+        structure = centre = "";
         factsVisible = false;
         anchored = placed = false;
         LinearLayout content = shell.content;

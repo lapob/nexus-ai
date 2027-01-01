@@ -23,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec;
  */
 final class WakeWire {
     static final int PORT = 32_149;
-    static final byte ASK = 0, WAKING = 1, AWAKE = 2;
+    static final byte ASK = 0, WAKING = 1, AWAKE = 2, HOME = 3;
     static final int SIZE = 33;
     private static final byte[] MAGIC = { 'N', 'X', 'E', '1' };
     private static final int BODY = 17, CONNECT_MS = 2_200, ANSWER_MS = 2_000, GUESTS = 4;
@@ -55,7 +55,10 @@ final class WakeWire {
         return Math.abs(System.currentTimeMillis() - at) > FRESH_MS ? null : new Word(kind, now - age);
     }
 
-    /** Il telefono risponde a chi bussa: {@code answer} dà l'inizio dell'accensione in corso, 0 se non ce n'è una. Chi non firma non ottiene nulla. */
+    /**
+     * Il telefono risponde a chi bussa: {@code answer} dà l'inizio dell'accensione in corso, 0 se non ce n'è una, negativo se
+     * non ce n'è una ma lui è nella rete del PC. Chi non firma non ottiene nulla.
+     */
     static void attend(ServerSocket door, byte[] secret, LongSupplier clock, Function<Word, Long> answer) {
         // Pochi alla volta, ognuno per conto suo: chi bussa e poi tace non fa aspettare l'orologio.
         ExecutorService guests = Executors.newFixedThreadPool(GUESTS);
@@ -79,7 +82,7 @@ final class WakeWire {
         Word heard = receive(guest, secret, clock);
         if (heard == null) return;
         long since = answer.apply(heard);
-        guest.getOutputStream().write(seal(secret, since > 0L ? WAKING : ASK, since > 0L ? clock.getAsLong() - since : 0L));
+        guest.getOutputStream().write(seal(secret, since > 0L ? WAKING : since < 0L ? HOME : ASK, since > 0L ? clock.getAsLong() - since : 0L));
     }
 
     /** L'orologio lo dice al telefono e sente che cosa sa lui. */

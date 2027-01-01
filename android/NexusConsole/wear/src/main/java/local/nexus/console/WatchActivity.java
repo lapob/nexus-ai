@@ -173,12 +173,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         steps(getSystemService(ConnectivityManager.class).getActiveNetwork() == null ? 0 : session.signedIn() ? Opening.PAIRED : Opening.LINKED);
     }
 
-    private void steps(int done) {
+    private void steps(int done) { steps(done, done < Opening.ANSWERED ? "Cerco il PC" : "Il PC risponde"); }
+
+    private void steps(int done, String said) {
         WatchStage.Spec spec = new WatchStage.Spec();
         spec.energy = done < Opening.ANSWERED ? ControlCoreView.ENERGY_THINKING : ControlCoreView.ENERGY_SPEAKING;
         spec.done = done;
         spec.steps = Opening.STEPS;
-        spec.said = done < Opening.ANSWERED ? "Cerco il PC" : "Il PC risponde";
+        spec.said = said;
         scene.setRing(0L, 0L);
         scene.ask(spec);
     }
@@ -225,7 +227,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (online && question == null && !foreground) scene.jump(WatchStart.page(this));
     }
 
-    private static final long TICKET_MS = 60_000L;
+    private static final long TICKET_MS = 60_000L, RECHECK_MS = 5_000L;
     private long pausedAt;
     private WatchApps apps;
     private WatchMetrics metrics;
@@ -256,6 +258,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         if (away > HISTORY_GAP_MS) local.nexus.console.ui.MetricHistory.forget();
         // Dopo un'assenza lunga la pagina di prima non dice più nulla di certo: si rientra dall'avvio, nello stesso punto.
         if (online && question == null && Opening.stale(away)) { leaveLine(); look(true); scene.awaken(); }
+        // Ciò che si diceva del PC prima di abbassare il polso va verificato: si riparte dalla ricerca.
+        if (!online && lost && away > RECHECK_MS && !wake.waking()) { lost = false; wake.forget(); look(true); }
         scene.settle();
         apps.setActive(appsWanted());
         if (updater.justAllowed()) installUpdate();
@@ -531,15 +535,14 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         boolean starts = (off || !asked) && !restarting && wake.ready();
         // In casa il PC acceso risponde sempre: se il router c'è e lui tace, è spento.
         boolean down = off || starts && HomeLink.known(this);
-        if (restarting || !asked && (wake.asking() || wake.busy())) {
-            spec.pc = ControlCoreView.PC_SOUGHT;
-            spec.energy = ControlCoreView.ENERGY_THINKING;
-            spec.said = session.stirring() ? "PC acceso, il servizio si riavvia" : !restarting ? "Cerco il PC" : "Il PC ha smesso di rispondere, riprovo";
-            scene.ask(spec);
+        if (restarting || !asked && wake.unsure()) {
+            // Finché non è certo è la stessa scena dell'avvio: nulla che poi debba cambiare.
+            steps(network ? Opening.PAIRED : 0, session.stirring() ? "PC acceso, il servizio si riavvia" : !restarting ? "Cerco il PC" : "Il PC ha smesso di rispondere, riprovo");
             return;
         }
         FaceStatusService.gone(this, down);
-        int place = wake.place();
+        // Lontano da casa non si può sapere se è spento: si continua a cercarlo.
+        if (network && !asked && !starts && !wake.unanswered()) spec.pc = ControlCoreView.PC_SOUGHT;
         spec.tone = asked && !off ? WatchStage.WARM : WatchStage.GREY;
         spec.energy = ControlCoreView.ENERGY_IDLE;
         spec.life = asked && !off ? .8f : .45f;
@@ -548,8 +551,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         // Il segno dice che cos'è spento; si scrive solo perché adesso non si può accendere.
         spec.detail = starts ? wake.unanswered() ? "Nessuna risposta" : ""
             : wake.blocked() ? "La VPN chiude la rete di casa"
-            : asked && !off || place == WakeOnLan.CHECKING ? ""
-            : !network ? "Senza rete" : off ? "Fuori dal Wi-Fi di casa"
+            : asked && !off ? ""
+            : !network ? "Senza rete" : off || wake.elsewhere() ? "Fuori dalla rete di casa"
             : LinkRoute.throughPhone(this) != null ? "Tailscale spento sul telefono" : "Telefono lontano";
         if (starts) {
             spec.tone = WatchStage.CALM;

@@ -856,7 +856,8 @@ const scenarios = [
 // #region 04 — Esecuzione e verifiche
 
 fs.mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ headless: true, channel: 'chrome', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] });
+// Disegna il processore: centinaia di pagine di fila non devono pesare sulla scheda video di chi sta usando il PC. NEXUS_UI_GPU=1 la usa.
+const browser = await chromium.launch({ headless: true, channel: 'chrome', args: process.env.NEXUS_UI_GPU === '1' ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : ['--disable-gpu'] });
 const failures = [];
 // NEXUS_UI_ONLY=nome1,nome2 esegue solo quegli scenari, senza matrice (sviluppo); il gate completo li esegue tutti.
 // NEXUS_UI_PART=1/4 … 4/4 e «matrix» dividono il gate completo in parti da lanciare insieme: tutte insieme coprono tutto.

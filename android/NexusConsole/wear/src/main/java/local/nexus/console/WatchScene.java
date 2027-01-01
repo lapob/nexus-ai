@@ -170,11 +170,7 @@ final class WatchScene extends FrameLayout {
         core.setSteps(spec.done, spec.steps);
         core.setPc(spec.pc);
         coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        core.setHollow(spec.badge != null || spec.counter != null, moving);
-        if (spec.badge != null) badge.setImageDrawable(new NexusGlyphDrawable(motion, spec.badge, ControlCoreView.blend(spec.tone, Color.WHITE, .55f), ui.dp(38)));
-        if (spec.counter != null) setCounter(spec.counter);
-        fade(badge, spec.badge != null);
-        fade(counter, spec.counter != null);
+        dressCentre(spec, moving);
         coreHolder.setContentDescription(spec.title.isEmpty() ? spec.said : spec.title);
         hold.set(null, null, spec.hold, spec.holdLabel);
         core.setRestful(false);
@@ -183,11 +179,32 @@ final class WatchScene extends FrameLayout {
         else loner.to(goal, NexusMotion.SPRING);
     }
 
+    private String centre = "";
+
+    /** Al centro un segno o un numero: quello di prima se ne va del tutto, poi arriva l'altro. Uguale a prima, resta fermo. */
+    private void dressCentre(WatchStage.Spec spec, boolean moving) {
+        String next = spec.badge != null ? spec.badge + spec.tone : spec.counter != null ? "#" : "";
+        boolean swaps = !next.equals(centre), busy = moving && (badge.getAlpha() > 0f || counter.getAlpha() > 0f);
+        centre = next;
+        if (!swaps) { if (spec.counter != null) setCounter(spec.counter); return; }
+        fade(badge, false);
+        fade(counter, false);
+        Runnable arrive = () -> {
+            if (!next.equals(centre)) return;
+            core.setHollow(!next.isEmpty(), moving);
+            if (spec.badge != null) badge.setImageDrawable(new NexusGlyphDrawable(motion, spec.badge, ControlCoreView.blend(spec.tone, Color.WHITE, .55f), ui.dp(38)));
+            if (spec.counter != null) setCounter(spec.counter);
+            if (!next.isEmpty()) fade(spec.badge != null ? badge : counter, true);
+        };
+        if (busy) postDelayed(arrive, motion.duration(NexusMotion.QUICK)); else arrive.run();
+    }
+
     void setCounter(String text) { if (!text.contentEquals(counter.getText())) counter.setText(text); }
 
     void closeStage() {
         if (!asking) return;
         asking = false;
+        centre = "";
         hold.set(null, null, null, null);
         coreHolder.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         dressCore();
@@ -200,7 +217,7 @@ final class WatchScene extends FrameLayout {
 
     private void fade(View view, boolean shown) {
         view.animate().cancel();
-        if (motion.enabled()) view.animate().alpha(shown ? 1f : 0f).setDuration(motion.duration(NexusMotion.ENTER)).start();
+        if (motion.enabled()) view.animate().alpha(shown ? 1f : 0f).setDuration(motion.duration(shown ? NexusMotion.ENTER : NexusMotion.QUICK)).start();
         else view.setAlpha(shown ? 1f : 0f);
     }
 

@@ -3,12 +3,12 @@
  * @description Scheda di rete cablata del PC per riaccenderlo dal telefono (Wake-on-LAN). Control la memorizza
  * mentre il server è online e, a PC spento, invia il pacchetto magico in broadcast quando è sulla stessa rete di
  * casa: dall'esterno non serve e non funziona. Solo l'interfaccia della rotta predefinita, mai schede virtuali o
- * tunnel. Con la scheda esce anche l'identità della rete (gateway e impronta del certificato del router): Control
- * offre l'accensione solo quando il telefono è sulla stessa rete. Tutto esce solo verso Control (scope console).
+ * tunnel. Con la scheda esce anche l'identità della rete: gateway e segno proprio del router. Il suo certificato non
+ * basta: molti router ne hanno uno di fabbrica, uguale in tutte le case. Control offre l'accensione solo sulla stessa rete. Tutto esce solo verso Control (scope console).
  */
 const { execFile } = require('node:child_process');
 const { createHash } = require('node:crypto');
-const tls = require('node:tls');
+const dgram = require('node:dgram');
 const { promisify } = require('node:util');
 
 const execFileAsync = promisify(execFile);
@@ -37,13 +37,13 @@ function normalizeWakeTarget(raw) {
   const broadcast = subnetBroadcast(raw?.address, raw?.prefix);
   if (!broadcast) return null;
   // Impostazioni della scheda lette da Windows: true/false se note, null se il driver non le espone.
-  // Il gateway deve stare nella stessa sottorete della scheda; l'impronta è lo SHA-256 del certificato del router.
+  // Il gateway deve stare nella stessa sottorete della scheda.
   const gateway = subnetBroadcast(raw?.gateway, raw?.prefix) === broadcast ? String(raw.gateway) : '';
-  const router = gateway && /^[0-9a-f]{64}$/.test(String(raw?.router || '')) ? raw.router : '';
+  const sign = gateway && /^[0-9a-f]{64}$/.test(String(raw?.sign || '')) ? raw.sign : '';
   const flag = (value) => (value === true || value === false ? value : null);
   return Object.freeze({
     mac: mac.match(/.{2}/g).join(':'), broadcast, port: 9, label: String(raw?.label || 'Ethernet').slice(0, 60),
-    gateway, router,
+    gateway, sign,
     magicPacket: flag(raw?.magicPacket), afterShutdown: flag(raw?.afterShutdown), armed: flag(raw?.armed)
   });
 }
@@ -52,27 +52,35 @@ function normalizeWakeTarget(raw) {
 
 // #region 02 — Rilevamento e aggiornamento
 
+const SEARCH = Buffer.from('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: upnp:rootdevice\r\n\r\n');
+
+/** SHA-256 dell'identificativo nella risposta di presentazione; vuoto se non c'è. */
+function signIn(answer) {
+  const id = /^USN:\s*uuid:([0-9a-f-]{32,40})/im.exec(String(answer || ''))?.[1];
+  return id ? createHash('sha256').update(id.toLowerCase()).digest('hex') : '';
+}
+
 /**
- * Impronta del certificato HTTPS del router. Serve solo a riconoscere l'apparecchio: la connessione si chiude
- * appena letto il certificato, senza inviare nulla. Vuota se il router non ha una pagina HTTPS.
+ * Segno proprio del router: la domanda standard con cui gli apparecchi di casa si presentano, che non esce dalla rete.
+ * Conta solo la risposta del gateway. Vuoto se non si presenta.
  */
-function routerFingerprint(gateway, { connect = tls.connect, timeoutMs = 4_000 } = {}) {
+function routerSign(gateway, address, { socket = dgram.createSocket('udp4'), rounds = 3, roundMs = 700 } = {}) {
   return new Promise((resolve) => {
-    let socket;
-    const finish = (value) => { clearTimeout(timer); socket?.destroy(); resolve(value); };
-    const timer = setTimeout(() => finish(''), timeoutMs);
-    try {
-      socket = connect({ host: gateway, port: 443, rejectUnauthorized: false }, () => {
-        const raw = socket.getPeerCertificate()?.raw;
-        finish(raw ? createHash('sha256').update(raw).digest('hex') : '');
-      });
-      socket.on('error', () => finish(''));
-    } catch { finish(''); }
+    let timer = null, left = rounds;
+    const finish = (value) => { clearTimeout(timer); try { socket.close(); } catch { /* già chiuso */ } resolve(value); };
+    const ask = () => {
+      if (left-- <= 0) { finish(''); return; }
+      socket.send(SEARCH, 1900, '239.255.255.250', () => {});
+      timer = setTimeout(ask, roundMs);
+    };
+    socket.on('error', () => finish(''));
+    socket.on('message', (answer, from) => { const sign = from.address === gateway ? signIn(answer) : ''; if (sign) finish(sign); });
+    socket.bind(0, address, () => { try { socket.setMulticastInterface(address); } catch { /* resta la scheda scelta dal sistema */ } ask(); });
   });
 }
 
 /** Interfaccia della rotta predefinita su Windows. */
-async function detectWakeTarget({ platform = process.platform, run = execFileAsync, fingerprint = routerFingerprint } = {}) {
+async function detectWakeTarget({ platform = process.platform, run = execFileAsync, sign = routerSign } = {}) {
   if (platform !== 'win32') return null;
   const script = "$r=Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue|Sort-Object RouteMetric,InterfaceMetric|Select-Object -First 1;"
     + "if(-not $r){return};$a=Get-NetAdapter -InterfaceIndex $r.ifIndex -ErrorAction SilentlyContinue;"
@@ -86,7 +94,8 @@ async function detectWakeTarget({ platform = process.platform, run = execFileAsy
     const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 15_000, maxBuffer: 16 * 1024 });
     const raw = JSON.parse(String(stdout || '').trim() || 'null');
     const target = normalizeWakeTarget(raw);
-    return target?.gateway ? normalizeWakeTarget({ ...raw, router: await fingerprint(target.gateway) }) : target;
+    if (!target?.gateway) return target;
+    return normalizeWakeTarget({ ...raw, sign: await sign(target.gateway, raw.address) });
   } catch { return null; }
 }
 
@@ -98,9 +107,10 @@ function watchWakeTarget({ detect = detectWakeTarget, completeMs = 6 * 3_600_000
   const refresh = async () => {
     const next = await detect().catch(() => null);
     if (stopped) return;
-    // Router muto per un momento: l'impronta già nota dello stesso gateway resta valida.
-    if (next) current = !next.router && current?.router && current.gateway === next.gateway ? Object.freeze({ ...next, router: current.router }) : next;
-    timer = setTimeout(refresh, next?.router ? completeMs : retryMs);
+    // Router muto per un momento: ciò che si sapeva dello stesso gateway resta valido.
+    const same = current?.gateway === next?.gateway;
+    if (next) current = same ? Object.freeze({ ...next, sign: next.sign || current.sign }) : next;
+    timer = setTimeout(refresh, next?.sign ? completeMs : retryMs);
     timer.unref?.();
   };
   void refresh();
@@ -109,4 +119,4 @@ function watchWakeTarget({ detect = detectWakeTarget, completeMs = 6 * 3_600_000
 
 // #endregion
 
-module.exports = { detectWakeTarget, normalizeWakeTarget, subnetBroadcast, watchWakeTarget };
+module.exports = { detectWakeTarget, normalizeWakeTarget, routerSign, signIn, subnetBroadcast, watchWakeTarget };

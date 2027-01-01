@@ -83,7 +83,7 @@ final class HomeLink {
     /** Segreto con cui telefono, orologio e PC si riconoscono in casa ({@link WakeEcho}); null se il PC non l'ha ancora detto. */
     static byte[] echo(Context context) {
         String echo = prefs(context).getString("echo", "");
-        return PIN.matcher(echo).matches() ? WakeOnLan.hex(echo) : null;
+        return PIN.matcher(echo).matches() ? bytes(echo) : null;
     }
 
     static boolean known(Context context) { return !prefs(context).getString("url", "").isEmpty(); }
@@ -165,6 +165,12 @@ final class HomeLink {
         StringBuilder hex = new StringBuilder();
         for (byte value : digest) hex.append(String.format(java.util.Locale.ROOT, "%02x", value));
         return hex.toString();
+    }
+
+    private static byte[] bytes(String hex) {
+        byte[] result = new byte[hex.length() / 2];
+        for (int index = 0; index < result.length; index++) result[index] = (byte) Integer.parseInt(hex.substring(index * 2, index * 2 + 2), 16);
+        return result;
     }
 
     private static synchronized SSLSocketFactory factory(String pin) throws IOException {
