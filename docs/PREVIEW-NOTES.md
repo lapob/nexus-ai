@@ -1,3 +1,10 @@
+### NexusNXS 0.3.94 (1 gennaio 2027)
+
+- **Una schermata sola**: quando l'AI non è a disposizione resta il nucleo con «Non disponibile». Appena torna, l'app si riapre da sola, dove eri.
+- **Niente ripensamenti**: finché non è certo non mostra né un sì né un no.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.93 (1 gennaio 2027)
 
 - **Dice solo ciò che è certo**: se la connessione salta per un attimo, l'app controlla di nuovo prima di dirti che qualcosa non va.

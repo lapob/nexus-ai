@@ -99,7 +99,7 @@ test('Console integra i segnali di sicurezza nei dettagli senza una pagina dupli
   assert.match(activity, /void reconnectByUser\(\)/);
   assert.match(activity, /lastSecuritySummary/);
   assert.doesNotMatch(activity, /Centro sicurezza|loadSecurityCenter|SCREEN_SECURITY/);
-  assert.match(activity, /appendSecurityOverview\(guard\.card\(\), lastSecuritySummary\)/);
+  assert.match(activity, /appendSecurityOverview\(guard\.card\(\), security\.get\(\)\)/);
   assert.match(activity, /infoRow\("Protezione"/);
   assert.match(activity, /infoRow\("Avvisi 24 ore"/);
   assert.match(activity, /infoRow\("Ultimo evento"/);
@@ -410,7 +410,7 @@ test('Control 1.27: vetro, respiro e tessere non sprecano GPU e restano accessib
   assert.doesNotMatch(ui, /public Drawable ripple\(/);
   const gate = controlFile('OfflineGate.java');
   // Nessun pulsante "Riaccendi" morto senza punto di ripristino; la guardia resta.
-  assert.match(gate, /if \(server && gateRescueAvailable && !starting\) \{/);
+  assert.match(gate, /boolean revives = server && gateRescueAvailable && gateKind == SERVER_OFFLINE && !rescueStartInFlight;/);
   assert.match(gate, /if \(rescueStartInFlight \|\| !gateRescueAvailable \|\| gateKind != SERVER_OFFLINE\) return;/);
   assert.match(gate, /authenticator\.authenticateThen\(/);
 });
@@ -435,7 +435,7 @@ test('Control 1.43: offline un solo orologio, il conto alla rovescia non si azze
   assert.doesNotMatch(activity, /scheduleReconnect|reconnectAttempt/);
   assert.doesNotMatch(controlFile('ConsoleSession.java'), /onServerReachable/);
   // Richiamato a varco già aperto, ridisegna soltanto: controlla solo all'ingresso o a conto scaduto.
-  assert.match(gate, /if \(entering \|\| \(!gateProbeInFlight && SystemClock\.elapsedRealtime\(\) >= nextProbeAt\)\) probeGate\(\);\s*else updatePulseLine\(\);/);
+  assert.match(gate, /if \(entering \|\| \(!gateProbeInFlight && SystemClock\.elapsedRealtime\(\) >= nextProbeAt\)\) probeGate\(\);\s*else updateOrbit\(\);/);
   // Ogni controllo del varco ritenta anche l'app, nello stesso istante mostrato.
   assert.match(gate, /gateProbeInFlight = true;[\s\S]{0,320}host\.reconnectNow\(\);/);
   // Si sincronizza da solo: nessun tasto per riprovare, e un controllo vecchio non decide più nulla.
@@ -544,19 +544,22 @@ test('Control 1.41: avvio animato, tappe reali del collegamento e varco vivo', (
   assert.match(controlFile('OfflineGate.java'), /shell\.stage\(\)\.present\(OWNER, spec, true\)/);
   assert.match(controlFile('PowerConfirmations.java'), /shell\.stage\(\)\.present\(DISCONNECTED, spec, true\)/);
   assert.doesNotMatch(controlFile('OfflineGate.java'), /swapContent/, 'il varco non ricostruisce lo schermo a ogni stato');
-  // Un solo nucleo per tutti gli stati; il tocco apre i dettagli e la scena si risistema con una sola misura.
+  // Un solo nucleo per tutti gli stati.
   assert.equal((stage.match(/new ControlCoreView\(/g) || []).length, 1);
   assert.match(stage, /if \(!animate \|\| !words && !middle\) \{/, 'parole e centro cambiano solo se cambiano davvero');
-  assert.match(stage, /detail\.setVisibility\(show \|\| detail\.length\(\) == 0 \? View\.GONE : View\.VISIBLE\);\s*facts\.setVisibility\(show \? View\.VISIBLE : View\.GONE\);/, 'si misura solo ciò che si vede');
   assert.doesNotMatch(stage, /ValueAnimator/, 'nessuna misura a ogni fotogramma: si muove solo il compositor');
   const shownText = (connecting.match(/"[^"]*"/g) || []).join(' ');
   assert.doesNotMatch(shownText, /raggiungibile|offline|errore/i, 'solo il varco dichiara il PC irraggiungibile');
   // Varco: conto alla rovescia reale del prossimo controllo, fermo fuori schermo.
   const gate = controlFile('OfflineGate.java');
   assert.match(gate, /nextProbeAt = probeEndedAt \+ delayMs;\s*main\.postDelayed\(gateProbe, delayMs\);/);
-  assert.match(gate, /if \(pulseLine == null \|\| answered \|\| !gateOnScreen\(\)\) return;/);
-  assert.match(stage, /pulse\.setAccessibilityLiveRegion\(View\.ACCESSIBILITY_LIVE_REGION_NONE\)/, 'la riga che cambia ogni secondo non viene riletta da TalkBack');
-  assert.match(gate, /pulseLine = shell\.stage\(\)\.pulseLine\(\);/);
+  assert.match(gate, /if \(answered \|\| !gateOnScreen\(\)\) return;/);
+  // Solo segni: nessuna parola a schermo, tutte ai lettori di schermo; da fuori casa «spento» richiede la strada privata aperta.
+  assert.doesNotMatch(gate, /spec\.(?:title|detail|single|actions)\b/);
+  for (const sign of ['power', 'pc-off', 'away', 'no-network', 'vpn', 'restart', 'server-off']) assert.ok(gate.includes(`"${sign}"`), sign);
+  assert.match(gate, /road == PrivateRoad\.CLOSED \|\| road == PrivateRoad\.OPEN && silences >= SURE_SILENCES/);
+  // Le sezioni nascoste si preparano a piccoli passi, dopo l'ingresso e a pagina ferma.
+  assert.match(controlFile('DashboardScreen.java'), /if \(!moving\(\)\) \{\s*if \(!steps\.isEmpty\(\)\) steps\.removeFirst\(\)\.run\(\);/);
 });
 
 test('Control 1.28: salute del runtime, accessibilità e nucleo allineato al core web', () => {

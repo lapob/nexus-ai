@@ -128,7 +128,7 @@ test('il motore usa il modulo condiviso: stati, reazione e istante QA in WebGPU 
   assert.match(app, /pulseCore\(1\);/, 'invio');
   assert.match(app, /className="core-slot" aria-hidden="true" onPointerDown=\{\(\) => pulseCore\(1\)\}/, 'tocco del nucleo');
   assert.match(app, /pulseCore\(0\.22\)/, 'scrittura');
-  assert.match(read('App.tsx'), /<Core state=\{coreState\} className="core" level=\{voiceLevel\} offline=\{offline\} \/>/);
+  assert.match(read('App.tsx'), /<Core state=\{coreState\} className="core" level=\{voiceLevel\} offline=\{access === 'shut' \|\| offline\} \/>/);
   assert.match(read('nexus-core.ts'), /^import|^\/\*\*/m);
   assert.doesNotMatch(read('nexus-core.ts'), /^import /m, 'il modulo condiviso non ha dipendenze');
 });

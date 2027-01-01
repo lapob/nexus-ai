@@ -211,7 +211,7 @@
   .app:is([data-access='shut'], [data-access='unknown']) > :not(.stage, .access-scene, .window-layer, .update-card), .app:is([data-access='shut'], [data-access='unknown']) > .stage > :not(.core-layer) { visibility: hidden; }
   .app:is([data-access='shut'], [data-access='unknown']) > .stage { overflow: visible; }
   .app .core-layer[data-alone] { --alone: .72; opacity: 1; z-index: 1; transform: translate(var(--alone-x, 0px), var(--alone-y, 0px)) scale(var(--alone)); }
-  .app[data-turn='shut'] > :not(.stage, .access-scene, .window-layer, .update-card), .app[data-turn='shut'] > .stage > :not(.core-layer) { animation: access-out .32s var(--ease-emphasized) both; }
+  .app[data-turn='shut'] > :not(.stage, .access-scene, .window-layer, .update-card), .app[data-turn='shut'] > .stage > :not(.core-layer) { animation: access-out var(--dur-spring) var(--ease-emphasized) both; }
   .app[data-turn='open'] > :not(.stage, .access-scene, .window-layer, .update-card), .app[data-turn='open'] > .stage > :not(.core-layer) { animation: access-in .6s var(--ease-emphasized) both; }
   @keyframes access-out { from { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
   @keyframes access-in { from { opacity: 0; } }
