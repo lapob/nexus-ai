@@ -26,6 +26,9 @@ final class WatchWake {
     private long followedAt;
     private long sentAt;
     private boolean sending, unanswered, told;
+    /** Da fuori casa: la strada privata, del telefono o propria, e quante ricerche sono cadute da quando è così. */
+    private int road = PrivateRoad.ASKING, silences;
+    private static final int SURE_SILENCES = 2;
 
     /** Il telefono accende e il polso mostra la stessa accensione, e viceversa; il PC pronto fa ripartire la ricerca. */
     private final WakeEcho echo;
@@ -108,7 +111,7 @@ final class WatchWake {
     }
 
     /** {@code byWifi}: il PC risponde proprio da questo Wi-Fi, e lasciarlo ora farebbe cadere il collegamento. */
-    void answered(boolean byWifi) { echo.close(); WakeJob.stop(context); WakeMemory.clear(context); sentAt = 0L; told = unanswered = false; if (!byWifi) release(); }
+    void answered(boolean byWifi) { echo.close(); WakeJob.stop(context); WakeMemory.clear(context); sentAt = 0L; told = unanswered = false; silences = 0; if (!byWifi) release(); }
 
     /** Rete del PC ({@link WakeOnLan#place}). */
     int place() { return WakeOnLan.known(context) ? WakeOnLan.place(context, changed) : WakeOnLan.NO_LAN; }
@@ -120,18 +123,27 @@ final class WatchWake {
      * telefono la sta già accendendo. Una volta detto, resta detto finché un fatto nuovo non lo smentisce.
      */
     boolean unsure() {
-        int place = place();
+        int place = place(), now = PrivateRoad.state(context, changed);
+        if (now != road) { road = now; silences = 0; told = false; }
         boolean home = place == WakeOnLan.SAME_LAN;
         if (place == WakeOnLan.CHECKING || home && HomeSign.up()) told = false;
-        else if (!home || echo.settled() && HomeSign.silent()) told = true;
+        else if (home ? echo.settled() && HomeSign.silent() : road == PrivateRoad.CLOSED || road == PrivateRoad.OPEN && silences >= SURE_SILENCES) told = true;
         return !told && !unanswered;
     }
 
     /** Si ricomincia a cercare: ciò che si era detto non vale più. */
-    void forget() { told = unanswered = false; HomeSign.forget(); }
+    void forget() { told = unanswered = false; silences = 0; HomeSign.forget(); }
 
-    /** Sul suo Wi-Fi, che non è quello del PC. */
-    boolean elsewhere() { return LinkRoute.throughPhone(context) == null && place() == WakeOnLan.ELSEWHERE; }
+    /** Una ricerca è caduta. */
+    void silence() { silences++; }
+
+    /** Lontano da casa, con la strada privata aperta: se il PC tace è spento. */
+    boolean dark() { return road == PrivateRoad.OPEN && !atHome() && !blocked(); }
+
+    boolean atHome() { return place() == WakeOnLan.SAME_LAN; }
+
+    /** Né il telefono accanto né un Wi-Fi: l'orologio è solo. */
+    boolean alone() { return LinkRoute.throughPhone(context) == null && place() == WakeOnLan.NO_LAN; }
 
     /** La VPN dell'orologio non lascia raggiungere la rete di casa. */
     boolean blocked() { return WakeOnLan.known(context) && WakeOnLan.place(context, changed) == WakeOnLan.VPN_BLOCKS; }

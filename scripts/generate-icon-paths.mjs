@@ -39,7 +39,7 @@ export const CONTROL_MAP = Object.freeze({
   search: 'search', look: 'eye', pin: 'pin', tune: 'sliders-horizontal', timer: 'timer', mic: 'mic', voice: 'audio-lines', volume: 'volume-2', people: 'users', person: 'user',
   folder: 'folder', 'folder-open': 'folder-open', note: 'file-text', 'send-file': 'file-up', image: 'image', video: 'clapperboard', code: 'code-xml', terminal: 'square-terminal', chat: 'message-circle',
   browser: 'globe', game: 'gamepad-2', phone: 'smartphone', supremo: 'monitor', network: 'network', update: 'download', backup: 'database', disk: 'hard-drive', gpu: 'gpu', ram: 'memory-stick',
-  heat: 'thermometer', load: 'gauge', pulse: 'activity', 'no-network': 'wifi-off', vpn: 'globe-lock', 'server-off': 'server-off', 'phone-far': 'bluetooth-off', claude: 'sparkle', chrome: 'globe', brave: 'shield', vlc: 'circle-play', obs: 'video'
+  heat: 'thermometer', load: 'gauge', pulse: 'activity', 'no-network': 'wifi-off', vpn: 'globe-lock', 'server-off': 'server-off', 'pc-off': 'monitor-off', 'phone-far': 'bluetooth-off', claude: 'sparkle', chrome: 'globe', brave: 'shield', vlc: 'circle-play', obs: 'video'
 });
 
 /** Segni che la famiglia non ha, disegnati con le stesse regole: griglia 24, solo tratto. */

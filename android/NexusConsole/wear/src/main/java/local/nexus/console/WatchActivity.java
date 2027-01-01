@@ -489,6 +489,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         scene.dial().setMetrics(0, 0, 0, 0);
         scene.dial().setVolume(-1, false);
         lost = true;
+        wake.silence();
         wake.look();
         showLost();
         main.removeCallbacks(retry);
@@ -533,22 +534,23 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         boolean network = getSystemService(ConnectivityManager.class).getActiveNetwork() != null;
         boolean restarting = !asked && (session.stirring() || metAt > 0L && SystemClock.elapsedRealtime() - metAt < PATIENCE_MS);
         boolean starts = (off || !asked) && !restarting && wake.ready();
-        // In casa il PC acceso risponde sempre: se il router c'è e lui tace, è spento.
-        boolean down = off || starts && HomeLink.known(this);
-        if (restarting || !asked && wake.unsure()) {
+        // In casa il PC acceso risponde sempre: se il router c'è e lui tace, è spento. Fuori lo dice la strada privata.
+        boolean unsure = !asked && wake.unsure(), dark = !starts && network && (off && !wake.atHome() || !asked && wake.dark());
+        boolean down = off || dark || starts && HomeLink.known(this);
+        if (restarting || unsure) {
             // Finché non è certo è la stessa scena dell'avvio: nulla che poi debba cambiare.
             steps(network ? Opening.PAIRED : 0, session.stirring() ? "PC acceso, il servizio si riavvia" : !restarting ? "Cerco il PC" : "Il PC ha smesso di rispondere, riprovo");
             return;
         }
         FaceStatusService.gone(this, down);
-        // Lontano da casa non si può sapere se è spento: si continua a cercarlo.
-        if (network && !asked && !starts && !wake.unanswered()) spec.pc = ControlCoreView.PC_SOUGHT;
+        // Senza la sua strada non si può sapere se è spento: si continua a cercarlo.
+        if (network && !dark && !asked && !starts && !wake.unanswered()) spec.pc = ControlCoreView.PC_SOUGHT;
         spec.tone = asked && !off ? WatchStage.WARM : WatchStage.GREY;
         spec.energy = ControlCoreView.ENERGY_IDLE;
         spec.life = asked && !off ? .8f : .45f;
         // Solo segni, gli stessi del telefono; le parole restano ai lettori di schermo.
-        spec.badge = starts ? "power" : asked && !off ? "restart" : !network ? "no-network" : wake.blocked() ? "vpn"
-            : off || wake.elsewhere() ? "away" : LinkRoute.throughPhone(this) == null ? "phone-far" : null;
+        spec.badge = starts ? "power" : asked && !off ? "restart" : !network ? "no-network" : dark ? "pc-off" : wake.blocked() ? "vpn"
+            : wake.alone() ? "phone-far" : wake.atHome() ? null : "away";
         spec.said = starts && wake.unanswered() ? "Il PC non ha risposto" : down ? "PC spento" : asked ? "Il PC si riavvia" : !network ? "Orologio senza rete"
             : "vpn".equals(spec.badge) ? "La VPN chiude la rete di casa" : "away".equals(spec.badge) ? "Fuori dalla rete di casa" : "phone-far".equals(spec.badge) ? "Telefono lontano" : "PC non raggiungibile";
         if (starts) {

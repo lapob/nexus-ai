@@ -140,6 +140,7 @@ final class OfflineGate {
         if (!isRendered() || away < AWAY_MS) return;
         gateKind = waking() ? PC_OFFLINE : PROBING;
         told = answered = doubted = wakeUnanswered = false;
+        silences = 0;
         HomeSign.forget();
         instant = true;
         renderedGateKey = "";
@@ -163,6 +164,9 @@ final class OfflineGate {
     private boolean dark;
     /** Lo stato è stato detto: resta finché un fatto nuovo non lo smentisce. */
     private boolean told;
+    /** Da fuori casa: la strada privata e quante domande di fila il PC ha lasciato cadere da quando è così. */
+    private int road = PrivateRoad.ASKING, silences;
+    private static final int SURE_SILENCES = 2;
     /** Il PC ha risposto: l'orbita si chiude e si entra, senza più nulla di ciò che si diceva prima. */
     private boolean answered;
     /** Conta solo la risposta all'ultima domanda. */
@@ -188,6 +192,8 @@ final class OfflineGate {
     void show() {
         boolean entering = !isRendered();
         if (entering || answered) { told = answered = false; renderedGateKey = ""; }
+        // Si arriva qui perché il PC non ha risposto all'ingresso: è già un silenzio.
+        if (entering) { road = PrivateRoad.state(ui.context(), this::renderIfShown); silences = 1; }
         if (entering) { gateKind = waking() || dark ? PC_OFFLINE : PROBING; dark = false; if (SystemClock.elapsedRealtime() - lastGateFastReconnectAt > 60_000L) refusedEntries = 0; }
         renderGate();
         if (entering || (!gateProbeInFlight && SystemClock.elapsedRealtime() >= nextProbeAt)) probeGate();
@@ -211,7 +217,7 @@ final class OfflineGate {
         int seen = seen();
         String key = seen + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
             + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff()
-            + ":" + canWake() + ":" + known + ":" + (seen == PC_OFFLINE ? place : -1) + ":" + host.networked();
+            + ":" + canWake() + ":" + known + ":" + (seen == PC_OFFLINE ? place + "/" + road : "") + ":" + host.networked();
         if (key.equals(renderedGateKey) && isRendered()) return;
         // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con una dissolvenza.
         GateStage.Spec spec = spec();
@@ -248,10 +254,13 @@ final class OfflineGate {
 
     /** In casa serve sapere che la macchina tace e che nessun altro la sta accendendo; altrove, di che rete si tratta. */
     private boolean sure() {
+        int now = PrivateRoad.state(ui.context(), this::renderIfShown);
+        // Aperta o chiusa la strada, ciò che si era detto va riguardato.
+        if (now != road) { road = now; silences = 0; told = false; }
         if (waking() || wakeUnanswered || !host.networked() || PcPower.recent(ui.context())) return true;
         boolean home = place == WakeOnLan.SAME_LAN;
         if (place == WakeOnLan.CHECKING || home && HomeSign.up()) told = false;
-        else if (!home || echo.settled() && HomeSign.silent()) told = true;
+        else if (home ? echo.settled() && HomeSign.silent() : road == PrivateRoad.CLOSED || road == PrivateRoad.OPEN && silences >= SURE_SILENCES) told = true;
         return told;
     }
 
@@ -265,19 +274,22 @@ final class OfflineGate {
         boolean ownOff = ownPowerOff();
         boolean ownShutdown = ownOff && PcPower.shutdown(ui.context());
         boolean ready = canWake() && !waking;
+        // Spento, ma da qui non si può accendere: lontano da casa lo dice la strada privata aperta, o lo Spegni appena dato.
+        boolean dark = seen == PC_OFFLINE && !waking && place != WakeOnLan.SAME_LAN && host.networked()
+            && (ownShutdown || !ownOff && place != WakeOnLan.VPN_BLOCKS && road == PrivateRoad.OPEN);
         spec.mood = waking ? GateStage.Mood.WAKING : ready ? GateStage.Mood.READY : seen == PC_OFFLINE ? GateStage.Mood.OFFLINE : gateKind == SERVER_STARTING ? GateStage.Mood.STARTING
             : server ? GateStage.Mood.SERVER_OFF : GateStage.Mood.CONNECTING;
-        // Lontano da casa non si può sapere se è spento: si continua a cercarlo.
-        spec.pc = server ? ControlCoreView.PC_LIT : waking || !ownOff && !wakeUnanswered && host.networked() && place != WakeOnLan.SAME_LAN ? ControlCoreView.PC_SOUGHT : ControlCoreView.PC_DARK;
+        // Senza la sua strada non si può sapere se è spento: si continua a cercarlo.
+        spec.pc = server ? ControlCoreView.PC_LIT : waking || !dark && !ownOff && !wakeUnanswered && host.networked() && place != WakeOnLan.SAME_LAN ? ControlCoreView.PC_SOUGHT : ControlCoreView.PC_DARK;
         // Finché si cerca è la stessa scena dell'avvio, con le tappe già fatte.
         if (seen == PROBING) { spec.steps = Opening.STEPS; spec.done = host.networked() ? Opening.PAIRED : 0; }
         boolean revives = server && gateRescueAvailable && gateKind == SERVER_OFFLINE && !rescueStartInFlight;
         spec.badge = ready || revives ? "power" : server ? gateRescueAvailable ? null : "server-off" : seen != PC_OFFLINE || waking ? null
-            : ownOff && !ownShutdown ? "restart" : !host.networked() ? "no-network" : place == WakeOnLan.VPN_BLOCKS ? "vpn"
+            : ownOff && !ownShutdown ? "restart" : !host.networked() ? "no-network" : dark ? "pc-off" : place == WakeOnLan.VPN_BLOCKS ? "vpn"
             : place != WakeOnLan.SAME_LAN && WakeOnLan.known(ui.context()) ? "away" : null;
         // Ciò che il segno mostra, a parole solo per i lettori di schermo.
         spec.emblemDescription = waking ? "PC in accensione" : seen == SERVER_STARTING || server && rescueStartInFlight ? "PC acceso, il servizio si avvia" : server ? "PC acceso, servizio spento"
-            : seen != PC_OFFLINE ? "Cerco il PC" : ready ? wakeUnanswered ? "Il PC non ha risposto" : "PC spento" : "restart".equals(spec.badge) ? "Il PC si riavvia"
+            : seen != PC_OFFLINE ? "Cerco il PC" : ready ? wakeUnanswered ? "Il PC non ha risposto" : "PC spento" : dark ? "PC spento" : "restart".equals(spec.badge) ? "Il PC si riavvia"
             : "no-network".equals(spec.badge) ? "Telefono senza rete" : "vpn".equals(spec.badge) ? "La VPN chiude la rete di casa"
             : "away".equals(spec.badge) ? "Fuori dalla rete di casa" : "PC non raggiungibile";
         if (ready) { spec.holdAction = this::wakePc; spec.holdLabel = "accendere il PC"; }
@@ -345,6 +357,7 @@ final class OfflineGate {
                 gateKind = PROBING;
             } else {
                 gateKind = PC_OFFLINE;
+                silences++;
                 gateRescueAvailable = false;
                 gateOwnerStopped = false;
                 gateAiPaused = false;
@@ -354,7 +367,7 @@ final class OfflineGate {
             if (waking() && (gateKind == SERVER_STARTING || gateKind == SERVER_OFFLINE && !gateOwnerStopped
                 && SystemClock.elapsedRealtime() - wakeStartedAt < WakeMemory.EXPECTED_MS)) gateKind = PC_OFFLINE;
             // Il PC ha risposto: l'accensione è riuscita. Altrimenti, finita l'attesa, lo si dice chiaramente.
-            if (gateKind != PC_OFFLINE) arrived();
+            if (gateKind != PC_OFFLINE) { arrived(); silences = 0; }
             else if (wakeStartedAt > 0L && !waking()) { wakeStartedAt = 0L; wakeUnanswered = true; }
             renderGate();
             refusedEntries = 0;
@@ -390,6 +403,8 @@ final class OfflineGate {
      */
     private long nextProbeDelay() {
         if (gateKind == SERVER_STARTING || waking()) return 1_000L;
+        // Un silenzio solo non basta a dirlo spento: la seconda domanda arriva subito.
+        if (gateKind == PC_OFFLINE && seen() == PROBING) return DOUBT_MS;
         if (gateKind == SERVER_OFFLINE) return 3_000L;
         boolean restarting = ownPowerOff() && !PcPower.shutdown(ui.context());
         long lostFor = System.currentTimeMillis() - host.lastContactAt();

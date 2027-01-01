@@ -92,6 +92,14 @@ final class LinkRoute {
         return host.equals(prefs.getString("host", "")) && PRIVATE_NET.matcher(known).matches() ? known : "";
     }
 
+    static boolean isPrivate(String address) { return address != null && PRIVATE_NET.matcher(address).matches(); }
+
+    /** Il telefono conosce adesso l'indirizzo privato del PC. Da non chiamare sul thread principale. */
+    static boolean knows(Context context, Network phone) {
+        try { return isPrivate(LinkTunnel.lookup(phone, TAILSCALE_DNS, new URL(BuildConfig.NEXUS_URL).getHost())); }
+        catch (IOException silent) { return false; }
+    }
+
     /** Orologio accanto al telefono: la rete che passa da lui; null altrove, o se l'orologio ha una VPN propria. */
     static Network throughPhone(Context context) {
         ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
