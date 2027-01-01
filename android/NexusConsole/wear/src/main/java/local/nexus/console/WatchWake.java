@@ -124,7 +124,8 @@ final class WatchWake {
      */
     boolean unsure() {
         int place = place(), now = PrivateRoad.state(context, changed);
-        if (now != road) { road = now; silences = 0; told = false; }
+        // Il silenzio già sentito vale anche se la strada si conosce solo adesso; se invece cambia, si riparte.
+        if (now != road) { if (road != PrivateRoad.ASKING) silences = 0; road = now; told = false; }
         boolean home = place == WakeOnLan.SAME_LAN;
         if (place == WakeOnLan.CHECKING || home && HomeSign.up()) told = false;
         else if (home ? echo.settled() && HomeSign.silent() : road == PrivateRoad.CLOSED || road == PrivateRoad.OPEN && silences >= SURE_SILENCES) told = true;
@@ -133,6 +134,9 @@ final class WatchWake {
 
     /** Si ricomincia a cercare: ciò che si era detto non vale più. */
     void forget() { told = unanswered = false; silences = 0; HomeSign.forget(); }
+
+    /** Manca solo la controprova: la ricerca riparte subito. */
+    boolean doubtful() { return road == PrivateRoad.OPEN && !told && silences < SURE_SILENCES; }
 
     /** Una ricerca è caduta. */
     void silence() { silences++; }

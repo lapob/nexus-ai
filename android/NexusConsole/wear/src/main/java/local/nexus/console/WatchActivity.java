@@ -32,7 +32,7 @@ import java.util.List;
 public final class WatchActivity extends Activity implements ConsoleSession.Host, LiveTelemetry.Listener, WatchPages.Commands, WatchScene.Listener, WatchUpdater.Host, AudioCommands.Listener {
     /** Il nome che Android dava alle preferenze di questa schermata: chi è già associato lo resta. */
     static final String PREFERENCES = "local.nexus.console.WatchActivity";
-    private static final long FIRST_RETRY_MS = 4_000L, LAST_RETRY_MS = 15_000L, WAKING_RETRY_MS = 1_200L, MEDIA_MS = 2_000L, OUTCOME_MS = 1_300L;
+    private static final long FIRST_RETRY_MS = 4_000L, LAST_RETRY_MS = 15_000L, WAKING_RETRY_MS = 1_200L, DOUBT_RETRY_MS = 600L, MEDIA_MS = 2_000L, OUTCOME_MS = 1_300L;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Motion motion = new Motion(() -> this.foreground && !this.destroyed);
@@ -493,7 +493,7 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         wake.look();
         showLost();
         main.removeCallbacks(retry);
-        main.postDelayed(retry, wake.waking() ? WAKING_RETRY_MS : retryMs);
+        main.postDelayed(retry, wake.waking() ? WAKING_RETRY_MS : wake.doubtful() ? DOUBT_RETRY_MS : retryMs);
         retryMs = Math.min(LAST_RETRY_MS, retryMs * 3 / 2);
     }
 
