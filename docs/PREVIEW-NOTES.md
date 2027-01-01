@@ -1,3 +1,10 @@
+### NexusNXS 0.3.93 (1 gennaio 2027)
+
+- **Dice solo ciò che è certo**: se la connessione salta per un attimo, l'app controlla di nuovo prima di dirti che qualcosa non va.
+- **Un avvio più quieto**: finché il servizio non risponde, la luce accanto al profilo resta neutra.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.92 (31 dicembre 2026)
 
 - **Vedi che cosa fa**: mentre ragiona leggi i suoi pensieri, mentre cerca compaiono i siti con il loro logo e si accendono quando li legge.
