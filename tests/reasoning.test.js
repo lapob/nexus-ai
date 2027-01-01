@@ -114,3 +114,19 @@ test('riconosce direttamente Notion quando è nel catalogo applicazioni', () => 
   assert.equal(plan.tool, 'open_application');
   assert.deepEqual(plan.arguments, { application: 'notion' });
 });
+
+test('chi ascolta, ciò che è escluso e il testo da mandare diventano indicazioni precise', () => {
+  assert.match(conversationalGuidance('Mia figlia di 6 anni chiede perché il cielo è blu'), /chi ha 6 anni/);
+  assert.doesNotMatch(conversationalGuidance('Mio figlio di 30 anni cerca lavoro'), /chi ha 30 anni/);
+  assert.match(conversationalGuidance('Una ricetta veloce, niente formaggio'), /escluso «formaggio»/);
+  for (const plain of ['Senza fretta, mi spieghi l’assicurazione?', 'Niente di che, grazie', 'Senza dubbio']) assert.doesNotMatch(conversationalGuidance(plain), /Ha escluso/);
+  assert.match(conversationalGuidance('Devo dire al mio capo che sono in ritardo, breve e senza scuse'), /uno solo[\s\S]*escluso «scuse»|escluso «scuse»[\s\S]*uno solo/);
+  assert.doesNotMatch(conversationalGuidance('Scrivi un messaggio per gli auguri in tre versioni'), /uno solo/);
+  assert.match(conversationalGuidance('Mi consigli un film per stasera?'), /titolo originale/);
+});
+
+test('le strade da trovare con mezzi contati si ragionano, le altre domande con come no', () => {
+  const { shouldUseDeliberateThinking } = require('../src/application/intelligence-routing');
+  for (const question of ['ho due secchi da 3 e 5 litri, come ottengo 4 litri?', 'lupo, capra e cavolo: come attraverso il fiume con la barca?']) assert.equal(shouldUseDeliberateThinking({ question }), true, question);
+  for (const question of ['come ottengo il passaporto?', 'come misuro la pressione?', 'come attraverso la strada con un bambino?']) assert.equal(shouldUseDeliberateThinking({ question }), false, question);
+});

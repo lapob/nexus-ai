@@ -26,6 +26,8 @@ const COMPARISON_CHAIN = /\b(?:(?:più|meno)\s+\p{L}+\s+(?:di|del|della|dei)|(?:
 /** Domande che hanno un risultato da ricavare: misurato 25/12/2026 su Gemma 4 26B, ragionando prima i calcoli passano da 10 a 15 su 16 e la logica da 5 a 8 su 8. */
 const QUANTITY_QUESTION = /\b(?:quant[oiae]|calcol\p{L}*|risolv\p{L}*|percentual\p{L}*|probabilit[àa]|medi[ao]|totale|somma|differenza|resto|rapporto|interess[ei]|sconto|velocit[àa]|quale numero|che numero|che giorno|che ora|a che ora|how (?:many|much|long|far)|what (?:percentage|day|time|number)|calculate|solve|average|total|probability|cu[áa]nt[oa]s?|combien|wie ?viele?|berechne)(?![\p{L}])/iu;
 const LOGIC_QUESTION = /\b(?:se tutti (?:i|gli|le)\b[\s\S]{0,120}\bnessun\p{L}*|una sola [\s\S]{0,40}\b(?:vera|falsa)|dice (?:sempre )?(?:la verit[àa]|il falso)|quante volte compare|quante lettere|quanti modi|indovinello|rompicapo|if all\b[\s\S]{0,120}\b(?:no|some)|only one [\s\S]{0,40}\b(?:true|false)|how many (?:letters|ways))(?![\p{L}])/iu;
+/** Una strada da trovare con mezzi contati: travasi, pesate, traversate. Detta di getto, salta un passaggio. */
+const STEPS_PUZZLE = /\bcome\s+(?:si\s+|posso\s+|faccio\s+(?:a|ad)\s+)?(?:ottengo|ottenere|misur\p{L}+|pes\p{L}+|travas\p{L}+)(?![\p{L}])|\battravers\p{L}*\b[\s\S]{0,80}\b(?:barca|fiume|ponte|torcia)\b/iu;
 const EQUATION = /\d\s*[a-z]\b[^\n]{0,40}=|\b[a-z]\s*[+−*/^-]\s*\d[^\n]{0,40}=/iu;
 /** Numeri da mettere insieme, anni esclusi: «quanti abitanti nel 2024» si ricorda, non si calcola. */
 const NUMBER = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)*(?!\d)/gu;
@@ -88,6 +90,7 @@ function needsWorkingOut(text) {
   if (text.length > 1_500) return false;
   if (LOGIC_QUESTION.test(text) || EQUATION.test(text)) return true;
   const values = (text.match(NUMBER) || []).filter((value) => !/^(?:19|20)\d{2}$/.test(value));
+  if (STEPS_PUZZLE.test(text) && /\?/u.test(text) && (values.length >= 2 || /\b(?:barca|torcia|lupo)\b/iu.test(text))) return true;
   return QUANTITY_QUESTION.test(text) && values.length + countMatches(text, /\b(?:due|tre|quattro|cinque|sei|sette|otto|nove|dieci|doppio|triplo|metà|terzo|quarto|oggi [èe]|twice|half|double|today is)(?![\p{L}])/giu) >= 2;
 }
 

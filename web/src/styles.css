@@ -217,7 +217,7 @@
   @keyframes access-in { from { opacity: 0; } }
   .access-scene { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
   .access-scene::before { content: ''; position: absolute; inset: 0 0 auto; height: 56px; -webkit-app-region: drag; app-region: drag; }
-  .access-scene h1 { position: absolute; left: 0; right: 0; top: calc(50% + min(80vmin, 760px) * .216 + clamp(18px, 4vh, 36px)); margin: 0; text-align: center; color: var(--muted); font-size: 17px; font-weight: 400; letter-spacing: .01em; }
+  .access-scene h1 { position: absolute; left: 0; right: 0; top: calc(50% + min(80vmin, 760px) * .216 + clamp(18px, 4vh, 36px)); margin: 0; text-align: center; color: var(--mist); font-size: 17px; font-weight: 400; letter-spacing: .01em; }
   .access-scene h1 { animation: access-in .6s .12s var(--ease-emphasized) both; }
   :root:has(.access-scene) .window-layer { display: flex; }
   /* Toccare il nucleo fa partire un'onda d'energia: un cerchio, non il riquadro intero. */

@@ -1,5 +1,6 @@
 ### NexusNXS 0.3.94 (1 gennaio 2027)
 
+- Risposte più precise: lettere e parole al contrario senza errori, spiegazioni su misura per i bambini, un solo testo quando serve un messaggio da mandare.
 - **Una schermata sola**: quando l'AI non è a disposizione resta il nucleo con «Non disponibile». Appena torna, l'app si riapre da sola, dove eri.
 - **Niente ripensamenti**: finché non è certo non mostra né un sì né un no.
 

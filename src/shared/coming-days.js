@@ -3,6 +3,7 @@
  * @description Il calendario attorno a oggi, attaccato alla domanda quando parla di giorni: un modello lo legge bene,
  * ma sbaglia quasi sempre a contare. Lontano dalla domanda, in mezzo alle istruzioni, serve molto meno.
  */
+const { letterCount } = require('./letter-count');
 const { worldClock } = require('./world-clock');
 
 const AHEAD = 14, BEHIND = 7;
@@ -20,10 +21,10 @@ function comingDays(now = new Date(), timeZone = Intl.DateTimeFormat().resolvedO
   return `${OPENING}: oggi ${at(0)}; ${ahead.join('; ')}. Passati: ${behind.join('; ')}.`;
 }
 
-/** Il testo con il calendario in coda se la domanda parla di giorni, e con le ore delle altre città se le chiede. */
+/** Il testo con in coda ciò che il sistema sa già contare: giorni, ore delle altre città, lettere di una parola. */
 function withCalendar(content, { question = content, now, timeZone } = {}) {
   const clock = worldClock(question, { now, timeZone });
-  const text = [String(content || ''), clock].filter(Boolean).join('\n\n');
+  const text = [String(content || ''), clock, String(content || '').includes('LETTERE (contate') ? '' : letterCount(question)].filter(Boolean).join('\n\n');
   return ABOUT_DAYS.test(String(question || '')) && !text.includes(OPENING) ? `${text}\n\n${comingDays(now, timeZone)}` : text;
 }
 
