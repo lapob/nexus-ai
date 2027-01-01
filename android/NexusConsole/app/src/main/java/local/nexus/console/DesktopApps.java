@@ -141,7 +141,7 @@ final class DesktopApps {
     // #region Sezione App
 
     /** Le app aperte in alto, con «Mostra» e «Chiudi»; sotto, quelle da aprire con un tocco. */
-    void renderApplicationsPanel(LinearLayout panel, JSONObject snapshot) {
+    void renderApplicationsPanel(LinearLayout panel, JSONObject snapshot, List<Runnable> steps) {
         JSONObject ram = snapshot.optJSONObject("memory");
         totalMemoryMb = ram == null ? 0 : ram.optLong("totalBytes") / (1024 * 1024);
         // L'ordine per abitudine si decide entrando: le tessere non si scambiano di posto sotto il dito.
@@ -203,8 +203,8 @@ final class DesktopApps {
         params.topMargin = ui.dp(10);
         browse.addView(more, params);
         layoutSignature = "";
-        layoutApplications();
-        library.restore(this::onLibrary);
+        steps.add(this::layoutApplications);
+        steps.add(() -> library.restore(this::onLibrary));
     }
 
     private void readHabits() {

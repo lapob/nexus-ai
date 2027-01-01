@@ -381,34 +381,56 @@ final class DashboardScreen {
         for (LinearLayout panel : dashboardPanels.values()) content.addView(panel, new LinearLayout.LayoutParams(-1, -2));
 
         JSONObject nexusService = snapshot.optJSONObject("nexusService");
-        // Si costruisce subito solo la sezione che si vede; le altre una alla volta, a pagina ferma, o appena si aprono.
+        // Si costruisce subito solo la sezione che si vede; le altre a piccoli passi, a pagina ferma, o appena si aprono.
         unbuilt.clear();
-        unbuilt.put(HOME, () -> overview.build(dashboardPanels.get(HOME), lastDashboardSnapshot));
-        unbuilt.put("App", () -> apps.renderApplicationsPanel(dashboardPanels.get("App"), lastDashboardSnapshot));
-        unbuilt.put(AUDIO, () -> resources.attachAudio(dashboardPanels.get(AUDIO)));
-        unbuilt.put(SYSTEM, () -> system.build(dashboardPanels.get(SYSTEM), lastDashboardSnapshot, security));
-        unbuilt.put("Nucleo", () -> services.build(dashboardPanels.get("Nucleo"), lastDashboardSnapshot));
-        unbuilt.put(INBOX, () -> inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox));
+        steps.clear();
+        building = "";
+        unbuilt.put(HOME, steps -> overview.build(dashboardPanels.get(HOME), lastDashboardSnapshot));
+        unbuilt.put("App", steps -> apps.renderApplicationsPanel(dashboardPanels.get("App"), lastDashboardSnapshot, steps));
+        unbuilt.put(AUDIO, steps -> resources.attachAudio(dashboardPanels.get(AUDIO)));
+        unbuilt.put(SYSTEM, steps -> system.build(dashboardPanels.get(SYSTEM), lastDashboardSnapshot, () -> security, steps));
+        unbuilt.put("Nucleo", steps -> services.build(dashboardPanels.get("Nucleo"), lastDashboardSnapshot, steps));
+        unbuilt.put(INBOX, steps -> inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox));
 
         show(dashboardSection, true);
         apps.applyDesktopControlState();
         landOn(null, positionOf(dashboardSection));
         shell.scroll.removeCallbacks(buildNext);
-        shell.scroll.postDelayed(buildNext, 300);
+        shell.scroll.postDelayed(buildNext, ARRIVAL_MS);
     }
 
-    private final Map<String, Runnable> unbuilt = new LinkedHashMap<>();
+    /** Una sezione si costruisce subito o aggiunge qui i suoi passi, da fare in ordine: ognuno sta dentro un fotogramma. */
+    private interface Build { void plan(java.util.List<Runnable> steps); }
+
+    /** L'ingresso della pagina finisce prima che si costruisca altro. */
+    private static final long ARRIVAL_MS = 900L, STEP_MS = 24L;
+    private final Map<String, Build> unbuilt = new LinkedHashMap<>();
+    private final java.util.LinkedList<Runnable> steps = new java.util.LinkedList<>();
+    private String building = "";
     private final Runnable buildNext = this::buildNext;
 
     private void ready(String name) {
-        Runnable build = unbuilt.remove(name);
-        if (build != null) build.run();
+        Build build = unbuilt.get(name);
+        if (build == null && !name.equals(building)) return;
+        if (build != null) start(name, build);
+        while (!steps.isEmpty()) steps.removeFirst().run();
+    }
+
+    private void start(String name, Build build) {
+        // Quella cominciata prima si finisce: i passi in coda sono sempre di una sezione sola.
+        while (!steps.isEmpty()) steps.removeFirst().run();
+        unbuilt.remove(name);
+        building = name;
+        build.plan(steps);
     }
 
     private void buildNext() {
-        if (host.isClosed() || unbuilt.isEmpty()) return;
-        if (!moving()) ready(unbuilt.keySet().iterator().next());
-        shell.scroll.postDelayed(buildNext, 60);
+        if (host.isClosed() || steps.isEmpty() && unbuilt.isEmpty()) return;
+        if (!moving()) {
+            if (!steps.isEmpty()) steps.removeFirst().run();
+            else { String name = unbuilt.keySet().iterator().next(); start(name, unbuilt.get(name)); }
+        }
+        shell.scroll.postDelayed(buildNext, STEP_MS);
     }
 
     private String dashboardGlyph(String section) {

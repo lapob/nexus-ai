@@ -43,18 +43,18 @@ final class HardwarePanel {
         programs = new ProgramsPanel(ui);
     }
 
-    void build(Group group, JSONObject snapshot) {
+    void build(Group group, JSONObject snapshot, java.util.List<Runnable> steps) {
         // Un server più vecchio non manda la classifica: la scheda non compare. I primi secondi dice che sta leggendo.
-        if (block(snapshot, "cpu").has("kernelPercent")) {
+        if (block(snapshot, "cpu").has("kernelPercent")) steps.add(() -> {
             programs.build(group.open("Che cosa lavora adesso", "Al lavoro", "pulse", (topic, s) -> topic.say(ProgramsPanel.heaviest(s), "")));
             rows.onRefresh(programs::update);
-        }
-        processor(group.open("Processore", "Processore", "system", (topic, s) -> percent(topic, number(s, "cpu", "percent"), degrees(s, "cpuTemperatureC"), yesterday(s, "cpu"))));
-        graphics(group.open("Scheda grafica", "Grafica", "gpu", (topic, s) -> percent(topic, number(s, "activity", "gpuPercent"), degrees(s, "gpuTemperatureC"), yesterday(s, "gpu"))));
-        memory(group.open("Memoria", "Memoria", "ram", (topic, s) -> percent(topic, number(s, "memory", "percent"), formatBytes(big(s, "memory", "usedBytes")), yesterday(s, "ram"))));
-        storage(group.open("Archiviazione", "Dischi", "disk", HardwarePanel::fullest), snapshot);
-        network(group.open("Rete", "Rete", "network", (topic, s) -> topic.say(formatRate(big(s, "activity", "networkBytesPerSecond")), "")));
-        computer(group.open("Computer", "Computer", "supremo", (topic, s) -> topic.say(Formats.formatUptime(s.optLong("uptimeSeconds")), "")));
+        });
+        steps.add(() -> processor(group.open("Processore", "Processore", "system", (topic, s) -> percent(topic, number(s, "cpu", "percent"), degrees(s, "cpuTemperatureC"), yesterday(s, "cpu")))));
+        steps.add(() -> graphics(group.open("Scheda grafica", "Grafica", "gpu", (topic, s) -> percent(topic, number(s, "activity", "gpuPercent"), degrees(s, "gpuTemperatureC"), yesterday(s, "gpu")))));
+        steps.add(() -> memory(group.open("Memoria", "Memoria", "ram", (topic, s) -> percent(topic, number(s, "memory", "percent"), formatBytes(big(s, "memory", "usedBytes")), yesterday(s, "ram")))));
+        steps.add(() -> storage(group.open("Archiviazione", "Dischi", "disk", HardwarePanel::fullest), snapshot));
+        steps.add(() -> network(group.open("Rete", "Rete", "network", (topic, s) -> topic.say(formatRate(big(s, "activity", "networkBytesPerSecond")), ""))));
+        steps.add(() -> computer(group.open("Computer", "Computer", "supremo", (topic, s) -> topic.say(Formats.formatUptime(s.optLong("uptimeSeconds")), ""))));
     }
     private static void percent(TopicBoard.Topic topic, int percent, String detail, int yesterday) {
         topic.level(percent, 90);

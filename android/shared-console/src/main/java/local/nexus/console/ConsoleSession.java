@@ -407,7 +407,7 @@ final class ConsoleSession {
                         lastStatus = status;
                         lastResult = parsed;
                         if (status >= 200 && status < 300) break;
-                    } catch (Exception error) { rescueFailure = failureReason(error); }
+                    } catch (Exception ignored) { }
                     finally { release(connection); }
                 }
                 final int status = lastStatus;
@@ -428,8 +428,7 @@ final class ConsoleSession {
                 int status = connection.getResponseCode();
                 if (status < 200 || status >= 300) { refused.set(status); throw new java.io.IOException("HTTP " + status); }
                 return new JSONObject(readBody(connection, status, 16_384));
-            } catch (Exception error) { if (refused.get() < 0) rescueFailure = failureReason(error); throw error; }
-            finally { open.remove(connection); release(connection); }
+            } finally { open.remove(connection); release(connection); }
         }, (road, answer) -> {
             host.runOnUi(() -> done.accept(200, answer));
             for (HttpURLConnection slow : open) slow.disconnect();
@@ -488,11 +487,6 @@ final class ConsoleSession {
 
     /** Si sta passando dall'indirizzo di casa. */
     boolean atHome() { return !serverUrl.isEmpty() && serverUrl.equals(HomeLink.url(context)); }
-
-    private volatile String rescueFailure = "";
-
-    /** Perché l'ultima richiesta al Bridge non ha avuto risposta, in parole semplici. */
-    String rescueFailure() { return rescueFailure; }
 
     private static String failureReason(Exception error) {
         if (error instanceof java.net.UnknownHostException) return "nome del PC non trovato: rete o VPN assenti";

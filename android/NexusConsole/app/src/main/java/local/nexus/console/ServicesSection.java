@@ -40,7 +40,7 @@ final class ServicesSection {
         power = new PowerPanel(ui, controls, resources);
     }
 
-    void build(LinearLayout panel, JSONObject snapshot) {
+    void build(LinearLayout panel, JSONObject snapshot, java.util.List<Runnable> steps) {
         panel.addView(power.build(snapshot), ui.wrapBlock());
         // Prima ciò che gira adesso, poi ciò che si controlla ogni tanto: ogni scheda si aggiorna da sola.
         TopicBoard board = new TopicBoard(ui, "nucleus");
@@ -48,16 +48,20 @@ final class ServicesSection {
         under.topMargin = ui.dp(8);
         panel.addView(board, under);
         // Un riquadro compare quando il suo pannello ha qualcosa da mostrare.
-        resources.attach(quiet(board.add("Memoria e GPU", "Memoria video", "load")));
-        resources.attachModels(quiet(board.add("Modelli", "Modelli", "services")));
-        resources.attachExam(quiet(board.add("Esame dei modelli", "Esame", "ok")));
-        resources.attachStarts(quiet(board.add("Accensioni dell'AI", "Avvio", "timer")));
-        // Ciò che si tocca di rado sta insieme, a un tocco di distanza.
-        LinearLayout commands = board.add("Altri comandi", "Comandi", "tune").card();
-        commands.addView(power.engineCommands(), new LinearLayout.LayoutParams(-1, -2));
-        commands.addView(serverActions(), new LinearLayout.LayoutParams(-1, -2));
-        // Compare solo ad AI accesa: in fondo, così accendendo non si sposta niente.
-        usage(board, snapshot);
+        steps.add(() -> {
+            resources.attach(quiet(board.add("Memoria e GPU", "Memoria video", "load")));
+            resources.attachModels(quiet(board.add("Modelli", "Modelli", "services")));
+            resources.attachExam(quiet(board.add("Esame dei modelli", "Esame", "ok")));
+            resources.attachStarts(quiet(board.add("Accensioni dell'AI", "Avvio", "timer")));
+        });
+        steps.add(() -> {
+            // Ciò che si tocca di rado sta insieme, a un tocco di distanza.
+            LinearLayout commands = board.add("Altri comandi", "Comandi", "tune").card();
+            commands.addView(power.engineCommands(), new LinearLayout.LayoutParams(-1, -2));
+            commands.addView(serverActions(), new LinearLayout.LayoutParams(-1, -2));
+            // Compare solo ad AI accesa: in fondo, così accendendo non si sposta niente.
+            usage(board, snapshot);
+        });
     }
 
     private static TopicBoard.Topic quiet(TopicBoard.Topic topic) { topic.present(false); return topic; }

@@ -35,7 +35,7 @@ final class SystemSection {
         hardware = new HardwarePanel(ui, rows);
     }
 
-    void build(LinearLayout system, JSONObject snapshot, JSONObject lastSecuritySummary) {
+    void build(LinearLayout system, JSONObject snapshot, java.util.function.Supplier<JSONObject> security, java.util.List<Runnable> steps) {
         rows.clear();
         JSONObject loadAlert = snapshot.optJSONObject("loadAlert");
         if (loadAlert != null) {
@@ -49,13 +49,35 @@ final class SystemSection {
 
         TopicBoard board = new TopicBoard(ui, "system");
         system.addView(board, new LinearLayout.LayoutParams(-1, -2));
-        hardware.build((title, label, glyph, feed) -> topic(board, title, label, glyph, feed).card(), snapshot);
-        resources.attachEnergy(topic(board, "Corrente", "Corrente", "energy", (topic, s) -> {
+        hardware.build((title, label, glyph, feed) -> topic(board, title, label, glyph, feed).card(), snapshot, steps);
+        steps.add(() -> resources.attachEnergy(topic(board, "Corrente", "Corrente", "energy", (topic, s) -> {
             JSONObject energy = s.optJSONObject("energy");
             // Un server senza registro della corrente non lascia un riquadro vuoto.
             topic.present(energy != null);
             if (energy != null) topic.say(energy.optInt("watts") > 0 ? energy.optInt("watts") + " W" : "", "");
-        }));
+        })));
+        steps.add(() -> boots(board, snapshot));
+        steps.add(() -> engine(board, snapshot));
+        steps.add(() -> {
+            TopicBoard.Topic backup = board.add("Backup cifrato", "Backup", "backup");
+            backup.present(false);
+            resources.attachBackup(backup);
+        });
+        steps.add(() -> {
+            guard = topic(board, "Sicurezza", "Sicurezza", "shield", (topic, s) -> { });
+            appendSecurityOverview(guard.card(), security.get());
+            lightGuard(security.get());
+        });
+        steps.add(() -> {
+            openSource(board);
+            if (loadAlert != null) ((LinearLayout.LayoutParams) board.getLayoutParams()).topMargin = ui.dp(12);
+            ui.settleTop(system);
+            rows.within(null);
+            rows.refresh(snapshot);
+        });
+    }
+
+    private void boots(TopicBoard board, JSONObject snapshot) {
         // Ultimi spegnimenti del PC, dal registro del server: quando, quanto è rimasto spento e se l'ha chiesto Control.
         JSONObject power = snapshot.optJSONObject("power");
         JSONArray powerHistory = power == null ? null : power.optJSONArray("history");
@@ -75,7 +97,9 @@ final class SystemSection {
                 if (entry != null) list.addView(ui.infoRow(powerWhen(entry), powerSummary(entry)));
             }
         }
+    }
 
+    private void engine(TopicBoard board, JSONObject snapshot) {
         JSONObject runtime = snapshot.optJSONObject("runtime");
         if (runtime != null) {
             LinearLayout health = topic(board, "Motore AI", "Motore AI", "nexus", (topic, s) -> {
@@ -101,13 +125,9 @@ final class SystemSection {
             rows.add(more, "Verifica", s -> measured(s, "verifyP95Ms", true));
             rows.onRefresh(s -> styleRuntimeWarning(health, runtime(s)));
         }
+    }
 
-        TopicBoard.Topic backup = board.add("Backup cifrato", "Backup", "backup");
-        backup.present(false);
-        resources.attachBackup(backup);
-        guard = topic(board, "Sicurezza", "Sicurezza", "shield", (topic, s) -> { });
-        appendSecurityOverview(guard.card(), lastSecuritySummary);
-        lightGuard(lastSecuritySummary);
+    private void openSource(TopicBoard board) {
         LinearLayout openSource = topic(board, "Open source", "Open source", "code", (topic, s) -> topic.say("AGPL-3.0", "")).card();
         openSource.setTag("open-source");
         openSource.addView(ui.infoRow("Licenza", PROJECT_LICENSE));
@@ -115,10 +135,6 @@ final class SystemSection {
         LinearLayout links = ui.buttons(openLink("Codice", "browser", SOURCE_URL), openLink("Licenze", "note", NOTICES_URL));
         links.setPadding(0, ui.dp(8), 0, ui.dp(3));
         openSource.addView(links, new LinearLayout.LayoutParams(-1, -2));
-        if (loadAlert != null) ((LinearLayout.LayoutParams) board.getLayoutParams()).topMargin = ui.dp(12);
-        ui.settleTop(system);
-        rows.within(null);
-        rows.refresh(snapshot);
     }
 
     private TopicBoard.Topic guard;
