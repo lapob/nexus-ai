@@ -157,16 +157,12 @@ const compareTour = async (page) => {
   await page.keyboard.press('Escape'); await page.waitForSelector('.branch-tree');
   await page.locator('[aria-label^="Confronta con"]').first().click(); await page.waitForSelector('.compare-head');
 };
-// Due parti scelte, una per ramo: i numeri seguono i tocchi e il ramo nuovo tiene la domanda. `stay`: si ferma alla scelta.
-const mergeTour = async (page, stay = false) => {
+// Due parti scelte, una per ramo: i numeri seguono i tocchi e il ramo nuovo tiene la domanda.
+const mergeTour = async (page) => {
   await page.locator('.compare-part').last().click(); await page.locator('.compare-pick').first().click();
   const order = await page.locator('.compare-pick').allInnerTexts();
   if (order.at(-1) !== '1' || order[0] !== '2') throw new Error(`ordine delle parti: ${order}`);
-  await page.waitForTimeout(300); if (stay) return;
-  await page.screenshot({ path: path.join(out, 'branches-scelte.png') });
-  await page.click('.compare-merge button'); await page.waitForSelector('.branch-map', { state: 'detached' }); await page.waitForFunction(() => /Fatto\./.test(document.querySelector('.thread')?.innerText ?? ''));
-  const said = await page.innerText('.thread');
-  if (/Unisci in una risposta/.test(said) || !/Certo: il mercoledì/.test(said) || said.indexOf('Certo') > said.indexOf('Fatto.')) throw new Error(`unione sbagliata: ${said.slice(-400)}`);
+  await page.waitForTimeout(300);
 };
 // Foglio della traduzione con documenti veri: il file scaricato si rilegge parte per parte.
 const translateTour = async (page) => {
@@ -260,6 +256,26 @@ const expectClearArrival = async (page) => {
   if (!seen.frames || seen.covered) throw new Error(`la casella copre i pulsanti in ${seen.covered} fotogrammi su ${seen.frames}`);
 };
 
+/** Chiusa: nucleo al centro, «Non disponibile» sotto senza toccarlo, nessun comando raggiungibile. */
+const expectShut = async (page) => {
+  await page.waitForSelector('[data-access="shut"]:not([data-turn])');
+  await page.waitForTimeout(900);
+  const found = await page.evaluate(() => {
+    const reach = [...document.querySelectorAll('button, a[href], input, textarea, [tabindex="0"]')].filter((element) => !element.closest('.window-layer') && element.checkVisibility({ visibilityProperty: true })).map((element) => element.getAttribute('aria-label') || element.className);
+    const core = document.querySelector('.core-layer .core').getBoundingClientRect(), note = document.querySelector('.access-scene h1'), range = document.createRange(); range.selectNodeContents(note);
+    const text = range.getBoundingClientRect();
+    return { reach, words: document.body.innerText.trim(), dx: core.left + core.width / 2 - innerWidth / 2, dy: core.top + core.height / 2 - innerHeight / 2, gap: text.top - (innerHeight / 2 + core.height * .15), foot: innerHeight - text.bottom };
+  });
+  if (found.reach.length) throw new Error(`comandi raggiungibili da chiusa: ${found.reach.slice(0, 4).join(', ')}`);
+  if (found.words !== 'Non disponibile') throw new Error(`da chiusa si legge: ${found.words.slice(0, 200)}`);
+  if (Math.abs(found.dx) > 2 || Math.abs(found.dy) > 2) throw new Error(`nucleo fuori centro: ${found.dx} ${found.dy}`);
+  if (found.gap < 8 || found.foot < 16) throw new Error(`scritta troppo vicina: ${JSON.stringify(found)}`);
+};
+const expectOpen = async (page) => {
+  await page.waitForTimeout(900);
+  if (!(await page.locator('textarea[aria-label="Messaggio"]').isVisible()) || (await page.locator('.access-scene').count())) throw new Error('riaperta ma non tornata');
+};
+
 const scenarios = [
   { name: 'home-arrival', viewport: desktop, init: watchArrival, run: expectClearArrival, expect: ['.composer[data-home="true"]'] },
   { name: 'home-arrival-new', viewport: desktop, state: thread, init: watchArrival, run: async (page) => {
@@ -271,7 +287,11 @@ const scenarios = [
   { name: 'home-short', viewport: { width: 1024, height: 640 }, expect: ['.welcome h2'] },
   { name: 'home-mobile', viewport: mobile, mobile: true, expect: ['.welcome h2'] },
   { name: 'home-landscape', viewport: { width: 844, height: 390 }, reducedMotion: 'reduce', expect: ['.welcome h2'] },
-  { name: 'closed', viewport: desktop, closed: true, expect: ['.access-sheet a[href]'] },
+  // Privata, spenta o irraggiungibile: a ogni misura solo il nucleo e due parole, niente da toccare.
+  ...[desktop, { width: 1920, height: 1080 }, { width: 2560, height: 1080 }, { width: 1024, height: 640 }, { width: 768, height: 1024 }, { width: 844, height: 390 }, mobile, { width: 320, height: 568 }].flatMap((viewport, index) => [
+    { name: `shut-private-${viewport.width}`, viewport, mobile: viewport.width < 600, closed: true, state: index % 2 ? thread : undefined, run: expectShut },
+    { name: `shut-off-${viewport.width}`, viewport, mobile: viewport.width < 600, offline: index % 2 ? true : 'paused', state: index % 2 ? undefined : thread, run: expectShut }
+  ]),
   // Nell'app desktop i controlli della finestra restano cliccabili anche con l'AI privata, a ogni misura.
   { name: 'closed-window', viewport: desktop, closed: true, init: () => {
     window.windowCalls = [];
@@ -281,18 +301,17 @@ const scenarios = [
       return answers[name] ?? null;
     }) });
   }, run: async (page) => {
-    await page.waitForSelector('.access-sheet');
+    await expectShut(page);
     for (const size of [{ width: 1920, height: 1080 }, { width: 1024, height: 640 }, { width: 720, height: 560 }, desktop]) {
       await page.setViewportSize(size);
       for (const action of ['minimize', 'size', 'close']) await page.click(`.window-layer [data-action="${action}"]`, { timeout: 3_000 });
     }
     const calls = await page.evaluate(() => window.windowCalls.filter((action) => action !== 'state').join());
     if (calls !== Array(4).fill('minimize,toggle-maximize,close').join()) throw new Error(`controlli finestra non raggiungibili: ${calls}`);
-  }, expect: ['.access-sheet a[href]', '.window-layer [data-action="close"]'] },
-  { name: 'closed-mobile', viewport: mobile, mobile: true, closed: true, expect: ['.access-sheet a[href]'] },
+  }, expect: ['.window-layer [data-action="close"]'] },
   // Il proprietario chiude e riapre mentre la pagina è davanti: la schermata arriva e se ne va da sola.
-  { name: 'closed-live', viewport: desktop, closed: 'live', run: async (page) => { await page.waitForSelector('.composer textarea, textarea[aria-label="Messaggio"]'); await page.waitForSelector('.access-sheet', { timeout: 9_000 }); await page.waitForSelector('.access-sheet', { state: 'detached', timeout: 9_000 }); } },
-  { name: 'closed-reopen', viewport: desktop, closed: 'reopen', run: async (page) => { await page.waitForSelector('.access-sheet'); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForSelector('.access-sheet', { state: 'detached' }); } },
+  { name: 'closed-live', viewport: desktop, closed: 'live', run: async (page) => { await page.waitForSelector('.composer textarea, textarea[aria-label="Messaggio"]'); await page.waitForSelector('[data-access="shut"]', { timeout: 9_000 }); await expectShut(page); await page.waitForSelector('[data-access="open"]', { timeout: 9_000 }); await expectOpen(page); } },
+  { name: 'closed-reopen', viewport: desktop, closed: 'reopen', run: async (page) => { await expectShut(page); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForSelector('[data-access="open"]'); await expectOpen(page); } },
   { name: 'slash-menu', viewport: desktop, run: async (page) => { await page.click('textarea[aria-label="Messaggio"]'); await page.keyboard.type('/r'); }, expect: ['.slash-menu li'] },
   { name: 'thread', viewport: desktop, state: thread, run: async (page) => { await page.hover('.message.user >> nth=0'); }, expect: ['.thread .message.assistant', '.inline-action'] },
   { name: 'thread-mobile', viewport: mobile, mobile: true, state: thread, expect: ['.thread'] },
@@ -305,9 +324,8 @@ const scenarios = [
   { name: 'translate-mobile', viewport: mobile, mobile: true, state: thread, run: translateTour, expect: ['.translate-sheet'] },
   { name: 'translate-both', viewport: desktop, state: thread, run: bothTour, expect: ['.translate-both[aria-pressed="true"]'] },
   { name: 'translate-both-mobile', viewport: { width: 320, height: 568 }, mobile: true, state: { ...thread }, run: bothTour, expect: ['.translate-both'] },
-  { name: 'branches-merge', viewport: desktop, offline: 'paused', state: branched, run: async (page) => { await compareTour(page); await mergeTour(page); }, expect: ['.thread .markdown', '.branch-switch'] },
   { name: 'branches-merge-live', viewport: desktop, state: branched, run: async (page) => {
-    await compareTour(page); await mergeTour(page, true);
+    await compareTour(page); await mergeTour(page);
     const asked = page.waitForRequest('**/api/guest/messages/stream'); await page.click('.compare-merge button'); const body = JSON.stringify((await asked).postDataJSON());
     if (!/<parte 1>/.test(body) || !/Certo: il mercoledì/.test(body)) throw new Error(`richiesta di unione: ${body.slice(0, 600)}`);
     await page.waitForFunction(() => /parola 119/.test(document.querySelector('.thread')?.innerText ?? ''));
@@ -823,18 +841,6 @@ const scenarios = [
     const [saved] = await Promise.all([page.waitForEvent('download'), page.click('.made-files button')]);
     if (saved.suggestedFilename() !== 'spese.xlsx') throw new Error(`file inatteso: ${saved.suggestedFilename()}`);
   }, expect: ['.made-files button'] },
-  { name: 'ai-off', viewport: desktop, offline: 'paused', run: async (page) => {
-    if (!(await page.locator('button.send').isDisabled())) throw new Error('invio attivo ad AI spenta');
-    const shown = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll('[title],[aria-label],[placeholder]')].map((e) => `${e.title} ${e.getAttribute('aria-label')} ${e.getAttribute('placeholder')}`).join(' '));
-    if (/preparazione|accensione|irraggiungibile|non raggiungibile/i.test(shown)) throw new Error('AI spenta descritta come in avvio o guasta');
-    if (!/AI spenta/.test(shown)) throw new Error('manca «AI spenta»');
-  }, expect: ['.avatar[data-status="paused"]', '.composer[data-offline="true"]'] },
-  { name: 'offline', viewport: desktop, offline: true, run: async (page) => {
-    await page.fill('textarea[aria-label="Messaggio"]', 'Ciao');
-    if (!(await page.locator('button.send').isDisabled())) throw new Error('invio attivo da offline');
-    await page.keyboard.press('Enter'); await page.waitForTimeout(400);
-    if (await page.locator('.thread .message.user').count()) throw new Error('messaggio inviato da offline');
-  }, expect: ['.composer[data-offline="true"]'] },
   { name: 'soft-edges', viewport: desktop, state: { ...thread, activeId: 'cl', conversations: [{ id: 'cl', title: 'Lunga', createdAt: now, updatedAt: now,
     messages: Array.from({ length: 24 }, (_, i) => msg(`l${i}`, i % 2 ? 'assistant' : 'user', `Messaggio ${i}: ${'testo di prova '.repeat(i % 2 ? 18 : 3)}`, now - (30 - i) * 1000)) }, ...thread.conversations] },
   run: async (page) => {

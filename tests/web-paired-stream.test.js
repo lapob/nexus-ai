@@ -12,7 +12,7 @@ const load = () => import(pathToFileURL(path.join(__dirname, '..', 'web', 'src',
 test('stato del PC: spenta e irraggiungibile si dicono come sono, gli altri errori sono avvio', async () => {
   const { readStatus, reachedStatus, STATUS_LABEL } = await import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'service-status.ts')).href);
   assert.equal(reachedStatus(false, 'paused'), 'paused');
-  assert.equal(STATUS_LABEL.paused, 'AI spenta');
+  assert.equal(STATUS_LABEL.paused, 'Non disponibile');
   const reply = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status });
   assert.equal(await readStatus(reply(200, {})), 'ready');
   assert.equal(await readStatus(reply(503, { status: 'offline', retryAfter: 8 })), 'offline');
@@ -45,4 +45,18 @@ test('senza evento finale segnala l’interruzione invece di lasciare la rispost
   await consumeStream(streamOf(['{"type":"token","token":"Mezza","cursor":5}\n']), (event) => events.push(event));
   assert.equal(events.at(-1).type, 'error');
   assert.match(events.at(-1).error, /interrotta/);
+});
+
+test('Una sola cosa per volta: privata, spenta o irraggiungibile è chiusa; pronta e ammessa è aperta', async () => {
+  const { nextAccess } = await import(pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'service-status.ts')).href);
+  for (const before of ['unknown', 'open', 'shut']) {
+    for (const status of ['unknown', 'ready', 'preparing', 'paused', 'offline']) assert.equal(nextAccess(before, status, false, true), 'shut', 'privata chiude sempre');
+    for (const status of ['paused', 'offline']) for (const admitted of [null, true]) assert.equal(nextAccess(before, status, admitted, false), 'shut');
+    assert.equal(nextAccess(before, 'ready', true, false), 'open');
+    assert.equal(nextAccess(before, 'ready', null, false), before, 'finché non si sa resta com’è');
+    assert.equal(nextAccess(before, 'unknown', true, false), before);
+  }
+  assert.equal(nextAccess('unknown', 'preparing', true, false), 'shut');
+  assert.equal(nextAccess('open', 'preparing', true, false), 'open', 'una breve attesa non chiude la pagina');
+  assert.equal(nextAccess('open', 'offline', true, true), 'open', 'una risposta in corso non si interrompe per una lettura caduta');
 });

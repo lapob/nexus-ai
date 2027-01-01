@@ -207,6 +207,19 @@
   .core-layer .core { position: absolute; left: 50%; top: 50%; width: calc(min(80vmin, 760px) * 2); aspect-ratio: 1; translate: -50% -50%; }
   /* Home: l'entità si allinea al proprio spazio (.core-slot) misurato in JS, a ogni dimensione e scorrimento. */
   .core-layer.hero { transform: translate(var(--hero-x, 0px), var(--hero-y, -17vh)) scale(var(--hero-scale, .82)); }
+  /* Privata, spenta o non ancora sentita: resta solo il nucleo, al centro della finestra. Il resto c'è ma non si vede né si tocca. */
+  .app:is([data-access='shut'], [data-access='unknown']) > :not(.stage, .access-scene, .window-layer, .update-card), .app:is([data-access='shut'], [data-access='unknown']) > .stage > :not(.core-layer) { visibility: hidden; }
+  .app:is([data-access='shut'], [data-access='unknown']) > .stage { overflow: visible; }
+  .app .core-layer[data-alone] { --alone: .72; opacity: 1; z-index: 1; transform: translate(var(--alone-x, 0px), var(--alone-y, 0px)) scale(var(--alone)); }
+  .app[data-turn='shut'] > :not(.stage, .access-scene, .window-layer, .update-card), .app[data-turn='shut'] > .stage > :not(.core-layer) { animation: access-out .32s var(--ease-emphasized) both; }
+  .app[data-turn='open'] > :not(.stage, .access-scene, .window-layer, .update-card), .app[data-turn='open'] > .stage > :not(.core-layer) { animation: access-in .6s var(--ease-emphasized) both; }
+  @keyframes access-out { from { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
+  @keyframes access-in { from { opacity: 0; } }
+  .access-scene { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+  .access-scene::before { content: ''; position: absolute; inset: 0 0 auto; height: 56px; -webkit-app-region: drag; app-region: drag; }
+  .access-scene h1 { position: absolute; left: 0; right: 0; top: calc(50% + min(80vmin, 760px) * .216 + clamp(18px, 4vh, 36px)); margin: 0; text-align: center; color: var(--muted); font-size: 17px; font-weight: 400; letter-spacing: .01em; }
+  .access-scene h1 { animation: access-in .6s .12s var(--ease-emphasized) both; }
+  :root:has(.access-scene) .window-layer { display: flex; }
   /* Toccare il nucleo fa partire un'onda d'energia: un cerchio, non il riquadro intero. */
   .core-slot { flex: none; width: clamp(150px, 34vh, 440px); aspect-ratio: 1; border-radius: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .welcome h2, .welcome p { text-shadow: 0 2px 24px var(--ink); }
@@ -575,7 +588,6 @@
   a.cite:hover, a.cite:focus-visible { color: var(--ink); background: var(--cyan); translate: 0 -1px; }
   .answer-actions .icon-button[data-active='true'] { color: var(--cyan); }
   .pair-error { margin: 4px 0 0; color: var(--danger-text); font-size: var(--text-m); }
-  .access-own a { display: inline-flex; align-items: center; min-height: 32px; color: var(--cyan); text-underline-offset: 3px; }
   .pair-submit { justify-self: stretch; justify-content: center; border: 0; }
   .pair-submit:disabled { opacity: .5; }
   .user-turn { position: relative; }

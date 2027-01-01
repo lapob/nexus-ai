@@ -28,7 +28,6 @@ import { loadChunk } from './chunks';
 /** Ultimo grado di raccoglimento della home (`data-fit` in styles.css). */
 const HOME_FITS = 6;
 // Solo desktop: caricati a parte, così la web app non ne paga il peso all'avvio.
-const AccessScreen = lazy(loadChunk(() => import('./AccessScreen').then((module) => ({ default: module.AccessScreen }))));
 const PairingScreen = lazy(loadChunk(() => import('./PairingScreen').then((module) => ({ default: module.PairingScreen }))));
 const loadAgentExtras = loadChunk(() => import('./AgentExtras'));
 const PlanCard = lazy(() => loadAgentExtras().then((module) => ({ default: module.PlanCard })));
@@ -110,7 +109,7 @@ if (typeof window !== 'undefined') {
 const Panel = lazy(loadChunk(() => import('./Panel').then((module) => ({ default: module.Panel }))));
 const UpdateCard = lazy(loadChunk(() => import('./UpdateCard').then((module) => ({ default: module.UpdateCard }))));
 import { closePanel, openPanel, siteVersions, syncSite, usePanel } from './panelStore';
-import { BLOCKED_LABEL, STARTING_LIMIT_MS, STATUS_LABEL, type ServiceStatus } from './service-status';
+import { STARTING_LIMIT_MS, STATUS_LABEL, nextAccess, type Access, type ServiceStatus } from './service-status';
 
 // Impostazioni (con selettore e informazioni legali): caricate alla prima apertura, fuori dal bundle di avvio.
 const loadSettings = loadChunk(() => import('./Settings'));
@@ -247,6 +246,29 @@ function useServiceStatus() {
   return status;
 }
 
+/** Lo stato d'ingresso della pagina, uno solo per volta. */
+function useAccess(status: ServiceStatus, allowed: boolean | null, busy: boolean, pairing: boolean): Access {
+  const last = useRef<Access>('unknown');
+  last.current = pairing ? 'open' : nextAccess(last.current, status, allowed, busy);
+  return last.current;
+}
+
+/** Per mezzo secondo dopo un passaggio vero: ciò che c'è sfuma, o compare, invece di scattare. */
+function useTurn(access: Access): Access | undefined {
+  const [turn, setTurn] = useState<Access>();
+  const before = useRef(access);
+  useLayoutEffect(() => {
+    if (before.current === access) return undefined;
+    const first = before.current === 'unknown' && access === 'shut';
+    before.current = access;
+    if (first) return undefined;
+    setTurn(access);
+    const timer = window.setTimeout(() => setTurn(undefined), 620);
+    return () => window.clearTimeout(timer);
+  }, [access]);
+  return turn;
+}
+
 export function App() {
   const conversations = useStore((state) => state.conversations);
   const activeId = useStore((state) => state.activeId);
@@ -263,12 +285,9 @@ export function App() {
   }, [conversation, generating]);
   const status = useServiceStatus();
   /** L'AI è spenta o il server non si raggiunge: nessun invio, il testo resta nel campo. */
-  const blocked = BLOCKED_LABEL[status] ?? '';
-  const offline = blocked !== '';
+  const offline = status === 'paused' || status === 'offline';
   const offlineRef = useRef(offline);
   offlineRef.current = offline;
-  const blockedRef = useRef(blocked);
-  blockedRef.current = blocked;
   const [draft, setDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Barra laterale nascondibile su schermi larghi: la scelta resta per le visite successive.
@@ -393,24 +412,25 @@ export function App() {
       if (loaded) setState((state) => ({ ...state, conversations: loaded.map((item) => keepExtras(item, state.conversations.find((known) => known.id === item.id))).sort((a, b) => b.updatedAt - a.updatedAt), activeId: loaded.some((item) => item.id === state.activeId) ? state.activeId : null }));
     }).catch(() => notify(platform.kind === 'paired' ? 'Conversazioni non raggiungibili: il server non risponde.' : 'Cronologia locale non disponibile.'));
   }, [paired]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Il proprietario può chiudere l'ingresso agli altri: lo si dice subito, prima di scrivere a vuoto.
-  const [closed, setClosed] = useState(false);
+  // Il proprietario può chiudere l'ingresso agli altri. Null finché il server non ha risposto.
+  const [allowed, setAllowed] = useState<boolean | null>(() => (platform.admitted ? null : true));
   useEffect(() => {
     if (!platform.admitted) return undefined;
     let alive = true, timer = 0, shut = false;
     const turn = (next: boolean) => {
-      if (!alive || next === shut) return;
+      if (!alive) return;
+      setAllowed(!next);
+      if (shut && !next) void platform.capabilities().then(setCaps);
       shut = next;
-      setClosed(next);
-      if (!next) void platform.capabilities().then(setCaps);
     };
     // Chiude e riapre da sé, con la pagina aperta davanti; fuori vista non chiede nulla e guarda appena si torna.
     const look = async () => {
       window.clearTimeout(timer);
       if (document.hidden) return;
-      const allowed = await platform.admitted!().catch(() => null);
+      const answer = await platform.admitted!().catch(() => null);
       if (!alive) return;
-      if (allowed !== null) turn(!allowed);
+      // Senza risposta decide lo stato del servizio; ciò che si sapeva resta.
+      if (answer !== null) turn(!answer); else setAllowed((known) => known ?? true);
       window.clearTimeout(timer);
       timer = window.setTimeout(look, ACCESS_LOOK_MS);
     };
@@ -548,7 +568,7 @@ export function App() {
     // Invio: un'onda piena parte dal cuore del nucleo.
     pulseCore(1);
     // Offline nessun invio: il testo resta nel composer e si invia quando il PC torna raggiungibile.
-    if (offlineRef.current) { notify(`${blockedRef.current}: il messaggio resta qui, pronto per dopo.`); return null; }
+    if (offlineRef.current) { notify('Non disponibile: il messaggio resta qui, pronto per dopo.'); return null; }
     // Modifica dell'immagine appena creata ("rendila notturna", "ingrandiscila in 4K", /modifica, /4k).
     const lastMessage = activeConversation()?.messages.at(-1);
     const lastImage = lastMessage?.role === 'assistant' && lastMessage.image?.status === 'done' ? lastMessage.image : null;
@@ -764,6 +784,16 @@ export function App() {
   }, [caps.voiceInput, caps.voiceOutput, endLive, markLivePhase, notify, stopSpeaking]);
 
   useEffect(() => () => { liveRef.current = false; liveRecording.current?.cancel(); stopBargeIn.current?.(); }, []);
+
+  // Privata o spenta: la pagina si raccoglie nel nucleo. Un dispositivo ancora da collegare vede il suo invito.
+  const access = useAccess(status, paired ? allowed : true, generating || live, !paired);
+  const turning = useTurn(access);
+  useEffect(() => {
+    if (access !== 'shut') return;
+    if (liveRef.current) endLive();
+    recording?.cancel();
+    stopSpeaking();
+  }, [access, endLive, recording, stopSpeaking]);
 
   // Desktop: «Nexus» apre la voce live; la Presence segue lo stato dell'entità; avvisi del PC come toast.
   useDesktopPresence({ state: coreState, live, onWake: () => { void startLive(); }, notify });
@@ -1098,8 +1128,12 @@ export function App() {
     const stage = layer?.parentElement;
     if (!layer || !stage) return;
     const place = () => {
+      // Da solo, il nucleo sta al centro della finestra e non della sola conversazione.
+      const room = stage.getBoundingClientRect();
+      layer.style.setProperty('--alone-x', `${Math.round(window.innerWidth / 2 - (room.left + room.width / 2))}px`);
+      layer.style.setProperty('--alone-y', `${Math.round(window.innerHeight / 2 - (room.top + room.height / 2))}px`);
       if (!slot?.isConnected) { for (const name of ['--hero-x', '--hero-y', '--hero-scale']) layer.style.removeProperty(name); return; }
-      const area = stage.getBoundingClientRect();
+      const area = room;
       const target = slot.getBoundingClientRect();
       // La sfera occupa circa il 60% del riquadro del nucleo, largo min(80vmin, 760px) (il canvas è il doppio).
       const sphere = Math.min(Math.min(window.innerWidth, window.innerHeight) * 0.8, 760) * 0.6;
@@ -1119,7 +1153,7 @@ export function App() {
 
   return (
     <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion={motionPreference === 'auto' ? 'user' : motionPreference === 'reduced' ? 'always' : 'never'}>
-      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-live-phase={livePhase ?? undefined} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-board={boardOpen} data-swap={swap?.to} data-swap-phase={swap?.phase}>
+      <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-live-phase={livePhase ?? undefined} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-board={boardOpen} data-swap={swap?.to} data-swap-phase={swap?.phase} data-access={access} data-turn={turning}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           <OrbitRail brand={brandIcon} listOpen={compact || !sidebarHidden} onToggleList={compact ? () => setSidebarOpen(false) : toggleSidebar}
             create={{ id: 'new', label: 'Nuova', icon: 'compose', run: startNew, disabled: generating }}
@@ -1164,7 +1198,7 @@ export function App() {
           </header>
 
           {(live || livePhase === 'exit') && <div className="live-veil" data-phase={livePhase ?? 'on'} aria-hidden="true" />}
-            <div ref={coreLayerRef} className={`core-layer ${(empty && !page) || live ? 'hero' : 'ambient'}`} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={offline} />{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}</div>
+            <div ref={coreLayerRef} className={`core-layer ${(empty && !page) || live ? 'hero' : 'ambient'}`} data-alone={access !== 'open' || undefined} data-state={coreState}><Core state={coreState} className="core" level={voiceLevel} offline={access === 'shut' || offline} />{ignition > 0 && <span key={ignition} className="core-ignite" aria-hidden="true" />}</div>
           {/* Nexo vive solo nello spazio Codice (scelta del proprietario): in Chat la scena resta pulita. */}
           {!live && !focusMode && workspace === 'code' && <Suspense fallback={null}><CompanionLazy busy={generating} thinking={coreState === 'thinking'} failed={Boolean(conversation?.messages.at(-1)?.error)}
           waiting={Boolean(conversation?.messages.at(-1)?.approvals?.some((item) => item.status === 'pending'))} voice={coreState === 'listening' || coreState === 'speaking' ? coreState : null} level={voiceLevel} /></Suspense>}
@@ -1369,7 +1403,7 @@ export function App() {
               )}
               {generating && <button type="button" className="send stop" aria-label="Interrompi" onClick={stop}><Icon name="stop" /></button>}
               {generating ? draft.trim() && <button type="submit" className="send" aria-label="Invia appena finisce" title="Parte appena finisce la risposta"><Icon name="arrow" /></button>
-                : <button type="submit" className="send" aria-label={offline ? `Invio non disponibile: ${blocked}` : 'Invia'} title={blocked || undefined} disabled={offline || (!draft.trim() && !pending.length) || Boolean(recording) || transcribing}><Icon name="arrow" /></button>}
+                : <button type="submit" className="send" aria-label={offline ? 'Invio non disponibile' : 'Invia'} title={offline ? STATUS_LABEL[status] : undefined} disabled={offline || (!draft.trim() && !pending.length) || Boolean(recording) || transcribing}><Icon name="arrow" /></button>}
             </div>
             <Suspense fallback={<div className="composer-context" aria-hidden="true" />}><ComposerContext code={workspace === 'code'} notify={notify} onEditProject={setProjectSheet} /></Suspense>
           </form>
@@ -1418,9 +1452,9 @@ export function App() {
           {shortcutsOpen && <Suspense fallback={null}><Shortcuts onClose={() => setShortcutsOpen(false)} /></Suspense>}
           {settingsOpen && <Suspense key="settings" fallback={null}><Settings initialSection={settingsOpen} notify={notify} preferences={preferences} onClose={() => setSettingsOpen(false)} onCleared={() => notify('Dati locali e risposte di ripresa cancellati.')} /></Suspense>}
           {!paired && <Suspense fallback={null}><PairingScreen onPaired={() => { setPaired(true); notify('Dispositivo collegato.'); }} /></Suspense>}
-          {closed && <Suspense key="access" fallback={null}><AccessScreen /></Suspense>}
         </AnimatePresence>
 
+        {access !== 'open' && <div className="access-scene" role="status">{access === 'shut' && <h1>Non disponibile</h1>}</div>}
         {typeof desktopBridge?.windowAction === 'function' && <Suspense fallback={null}><section className="window-layer" aria-label="Comandi della finestra"><WindowControls /></section></Suspense>}
         <GpuWarmup />
         <Suspense fallback={null}><Tooltips /></Suspense>

@@ -5,13 +5,24 @@
 export type ReachedStatus = 'ready' | 'preparing' | 'paused' | 'offline';
 export type ServiceStatus = ReachedStatus | 'unknown';
 
-export const STATUS_LABEL: Record<ServiceStatus, string> = { ready: 'Online', preparing: 'In accensione', paused: 'AI spenta', offline: 'Offline', unknown: 'Connessione…' };
-
-/** Perché ora non si può inviare; vuoto quando si può. */
-export const BLOCKED_LABEL: Partial<Record<ServiceStatus, string>> = { paused: 'L’AI è spenta', offline: 'Server non raggiungibile' };
+export const STATUS_LABEL: Record<ServiceStatus, string> = { ready: 'Online', preparing: 'In accensione', paused: 'Non disponibile', offline: 'Non disponibile', unknown: 'Connessione…' };
 
 /** Un'accensione dura al massimo pochi minuti: oltre questo limite l'attesa non è più un'accensione. */
 export const STARTING_LIMIT_MS = 180_000;
+
+/** Aperta, chiusa (privata o spenta) o non ancora saputo: la pagina mostra una cosa sola per volta. */
+export type Access = 'unknown' | 'open' | 'shut';
+
+/**
+ * `admitted` è null finché non si sa. Un'attesa breve a pagina aperta non la chiude; da chiusa, si apre solo quando l'AI è pronta.
+ */
+export function nextAccess(before: Access, status: ServiceStatus, admitted: boolean | null, busy: boolean): Access {
+  if (admitted === false) return 'shut';
+  if (status === 'paused' || status === 'offline') return busy && before === 'open' ? 'open' : 'shut';
+  if (status === 'preparing') return before === 'open' ? 'open' : 'shut';
+  if (status === 'unknown' || admitted === null) return before;
+  return 'open';
+}
 
 export function reachedStatus(ok: boolean, declared: unknown): ReachedStatus {
   if (ok) return 'ready';
