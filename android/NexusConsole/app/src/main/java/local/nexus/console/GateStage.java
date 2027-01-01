@@ -24,9 +24,8 @@ import java.util.List;
  * stati della stessa superficie, quindi da «Spegnere il PC?» a «PC spento» il nucleo è sempre lo stesso.
  *
  * Regola di movimento: una cosa per volta. L'emblema è sempre lo stesso nucleo e cambia solo colore ed energia; se
- * cambia lo stato, il blocco sotto sfuma tutto insieme; se cambia solo un'etichetta, si aggiorna e basta. Il tocco
- * sull'emblema apre i dettagli del caso: l'emblema si raccoglie, la scheda prende lo spazio che le serve e il resto
- * scorre al suo nuovo posto nello stesso istante. Le misure si calcolano una volta, poi si muove solo il compositor.
+ * cambia lo stato, il blocco sotto sfuma tutto insieme; se cambia solo un'etichetta, si aggiorna e basta. Dove non c'è
+ * nulla da decidere lo stato lo dice il segno al centro: nessuna parola, e il nucleo non si sposta mai.
  */
 final class GateStage {
     static final class Action {
@@ -85,16 +84,11 @@ final class GateStage {
         int done, steps;
         /** Prima scena dell'app: il nucleo si forma davanti agli occhi. */
         boolean awakens;
-        /** Dettagli del caso (etichetta e valore), al posto della spiegazione quando `factsShown`; vuoto se non ne ha. */
-        final List<String[]> facts = new ArrayList<>();
-        boolean factsShown;
         final List<Action> actions = new ArrayList<>();
         /** Pulsanti minori sotto i principali (es. «Annulla»). */
         final List<Action> secondary = new ArrayList<>();
         /** Si torna dopo un'assenza: lo stato di prima non deve vedersi nemmeno mentre sfuma. */
         boolean instant;
-        /** Riga viva aggiornata da chi possiede la scena. */
-        boolean pulse;
         /** Tocco sull'emblema (per TalkBack: azione con questo nome); null se non serve. */
         Runnable emblemAction;
         String emblemActionLabel;
@@ -103,12 +97,12 @@ final class GateStage {
         String holdLabel;
 
         /** Niente da leggere né da toccare: c'è solo il nucleo. */
-        private boolean bare() { return title.isEmpty() && detail.isEmpty() && !pulse && actions.isEmpty() && secondary.isEmpty(); }
+        private boolean bare() { return title.isEmpty() && detail.isEmpty() && actions.isEmpty() && secondary.isEmpty(); }
 
         private String centre() { return badge != null ? badge + mood : counter != null ? "#" : ""; }
 
         private String structure() {
-            StringBuilder key = new StringBuilder(title).append('|').append(detail).append('|').append(pulse);
+            StringBuilder key = new StringBuilder(title).append('|').append(detail);
             for (Action action : actions) key.append('|').append(action.shape());
             for (Action action : secondary) key.append('/').append(action.shape());
             return key.toString();
@@ -126,9 +120,9 @@ final class GateStage {
     private HoldGesture gesture;
     private ImageView badge;
     private TextView counter;
-    private LinearLayout sceneView, columnView, facts, actions, secondary;
-    private TextView title, detail, pulse;
-    private boolean factsVisible, anchored, placed;
+    private LinearLayout sceneView, columnView, actions, secondary;
+    private TextView title, detail;
+    private boolean anchored, placed;
     private String structure = "", centre = "";
     /** Stato in arrivo mentre il blocco sta sfumando: vale sempre l'ultimo. */
     private Spec pending;
@@ -145,8 +139,6 @@ final class GateStage {
 
     /** La scena è a schermo e l'ultimo a disegnarla è {@code who}. */
     boolean ownedBy(String who) { return onScreen() && owner.equals(who); }
-
-    TextView pulseLine() { return pulse; }
 
     /** L'emblema a schermo, per il volo da e verso il pulsante toccato; null se la scena non c'è. */
     View flyingEmblem() { return onScreen() ? emblemHolder : null; }
@@ -177,7 +169,7 @@ final class GateStage {
             columnView.animate().cancel();
             columnView.setAlpha(1f);
             setCenter(spec, animate);
-            update(spec, animate);
+            apply(spec);
             enterFromCommand(inPlace);
             return;
         }
@@ -194,7 +186,6 @@ final class GateStage {
             if (next == null || shownAt != generation) return;
             setCenter(next, true);
             apply(next);
-            showFacts(next.factsShown);
             columnView.animate().alpha(1f).setDuration(motion.duration(NexusMotion.ENTER)).setInterpolator(motion.standard()).start();
         }, motion.duration(NexusMotion.QUICK));
     }
@@ -254,7 +245,6 @@ final class GateStage {
     private void build(boolean wide) {
         builtWide = wide;
         structure = centre = "";
-        factsVisible = false;
         anchored = placed = false;
         LinearLayout content = shell.content;
         content.setGravity(wide ? Gravity.CENTER : Gravity.TOP);
@@ -319,26 +309,11 @@ final class GateStage {
         detail.setLineSpacing(ui.dp(3), 1f);
         detail.setPadding(ui.dp(SIDE_DP), 0, ui.dp(SIDE_DP), ui.dp(wide ? 8 : 20));
         column.addView(detail, new LinearLayout.LayoutParams(-1, -2));
-        facts = actionColumn();
-        facts.setPadding(ui.dp(18), ui.dp(5), ui.dp(18), ui.dp(5));
-        facts.setBackground(ui.withEdgeLight(ui.rounded(Color.argb(150, 12, 28, 30), 22, Color.argb(46, 150, 226, 224)), 22, false));
-        facts.setVisibility(View.GONE);
-        LinearLayout.LayoutParams factsParams = new LinearLayout.LayoutParams(-1, -2);
-        factsParams.setMargins(ui.dp(SIDE_DP), ui.dp(wide ? 2 : 8), ui.dp(SIDE_DP), ui.dp(wide ? 10 : 20));
-        column.addView(facts, factsParams);
-
         actions = actionColumn();
         column.addView(actions, new LinearLayout.LayoutParams(-1, -2));
         secondary = actionColumn();
         column.addView(secondary, new LinearLayout.LayoutParams(-1, -2));
 
-        pulse = ui.text("", 13, NexusUi.MUTED);
-        pulse.setGravity(Gravity.CENTER);
-        pulse.setPadding(ui.dp(24), ui.dp(wide ? 4 : 10), ui.dp(24), 0);
-        // Può cambiare ogni secondo: TalkBack non deve rileggerla, il titolo resta la regione viva.
-        pulse.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
-        pulse.setVisibility(View.GONE);
-        column.addView(pulse, new LinearLayout.LayoutParams(-1, -2));
     }
 
     /** L'emblema in volo esce dai bordi del suo contenitore: nessuno deve tagliarlo. */
@@ -357,14 +332,14 @@ final class GateStage {
     private static final float ANCHOR = .33f;
     /** Da solo, senza nulla da leggere sotto, il nucleo sta quasi al centro. */
     private static final float ALONE = .45f;
-    /** Spiegazione, scheda dei dettagli e pulsanti hanno gli stessi bordi. */
+    /** Spiegazione e pulsanti hanno gli stessi bordi. */
     private static final int SIDE_DP = 18;
-    private static final int EMBLEM_DP = 232, EMBLEM_OPEN_DP = 136;
+    private static final int EMBLEM_DP = 232;
 
-    /** In orizzontale l'emblema sta di fianco: coi dettagli aperti cede altezza e larghezza alla colonna. */
+    /** In orizzontale l'emblema sta di fianco. */
     private int wideEmblem() {
         int room = ui.context().getResources().getConfiguration().screenHeightDp - 96;
-        return ui.dp(Math.min(factsVisible ? 148 : 212, room));
+        return ui.dp(Math.min(212, room));
     }
 
     @SuppressWarnings("deprecation")
@@ -422,9 +397,8 @@ final class GateStage {
         // in una schermata sola, sopra la barra di sistema. Scorre soltanto se il contenuto non entra comunque.
         int bottom = Math.max(shell.scroll.getPaddingBottom() + shell.content.getPaddingBottom(), systemBottom() + ui.dp(12));
         int room = window - top - bottom - column;
-        int size = Math.max(ui.dp(factsVisible ? 96 : 120), Math.min(ui.dp(factsVisible ? EMBLEM_OPEN_DP : EMBLEM_DP), room));
-        // Coi dettagli aperti è l'intera scena a stare al centro dello spazio libero, non il solo emblema.
-        int wanted = factsVisible ? (room - size) / 2 : Math.max(ui.dp(24), Math.round(window * (column < ui.dp(48) ? ALONE : ANCHOR)) - size / 2 - top);
+        int size = Math.max(ui.dp(120), Math.min(ui.dp(EMBLEM_DP), room));
+        int wanted = Math.max(ui.dp(24), Math.round(window * (column < ui.dp(48) ? ALONE : ANCHOR)) - size / 2 - top);
         return new int[] { size, Math.max(0, Math.min(wanted, room - size)) };
     }
 
@@ -436,11 +410,9 @@ final class GateStage {
         structure = spec.structure();
         if (builtWide) makeRoom(!spec.bare());
         setOptional(title, spec.title);
-        if (!spec.detail.contentEquals(detail.getText())) detail.setText(spec.detail);
-        setFacts(spec.facts);
+        setOptional(detail, spec.detail);
         setActions(actions, spec.actions);
         setActions(secondary, spec.secondary);
-        pulse.setVisibility(spec.pulse && !(builtWide && spec.factsShown) ? View.VISIBLE : View.GONE);
         if (!spec.emblemDescription.contentEquals(emblemHolder.getContentDescription() == null ? "" : emblemHolder.getContentDescription())) emblemHolder.setContentDescription(spec.emblemDescription);
     }
 
@@ -458,143 +430,6 @@ final class GateStage {
                 view.animate().translationX(0f).setDuration(motion.duration(NexusMotion.CONTENT_SWAP)).setInterpolator(motion.emphasized()).start();
             }
         });
-    }
-
-    /** Stesso stato con altri dati: se cambia lo spazio (dettagli aperti o chiusi, una riga in più) la scena si risistema. */
-    private void update(Spec spec, boolean animate) {
-        boolean toggled = spec.factsShown != factsVisible;
-        boolean taller = factsVisible && facts.getChildCount() != Math.min(spec.facts.size(), factLimit());
-        if (!animate || !(toggled || taller)) { apply(spec); showFacts(spec.factsShown); return; }
-        View entering = !toggled ? null : spec.factsShown ? facts : detail;
-        reflow(() -> { apply(spec); showFacts(spec.factsShown); }, entering);
-    }
-
-    /** Spiegazione o dettagli: mai tutti e due, così la scena misura solo ciò che si vede. */
-    private void showFacts(boolean show) {
-        factsVisible = show;
-        detail.setVisibility(show || detail.length() == 0 ? View.GONE : View.VISIBLE);
-        facts.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (!builtWide) return;
-        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) emblemHolder.getLayoutParams();
-        params.height = wideEmblem();
-        params.weight = show ? .6f : .9f;
-        emblemHolder.setLayoutParams(params);
-    }
-
-    private int factLimit() { return builtWide ? 3 : 8; }
-
-    /** Schermi bassi: righe più fitte e un suggerimento in meno, così i pulsanti restano in vista. */
-    private boolean tight() { return builtWide || ui.context().getResources().getConfiguration().screenHeightDp < 700; }
-
-    /** Righe aggiornate sul posto: cambiano i testi, le viste restano. */
-    private void setFacts(List<String[]> wanted) {
-        int count = Math.min(wanted.size(), factLimit());
-        while (facts.getChildCount() > count) facts.removeViewAt(facts.getChildCount() - 1);
-        while (facts.getChildCount() < count) facts.addView(factRow(facts.getChildCount() > 0));
-        for (int index = 0; index < count; index++) {
-            LinearLayout row = (LinearLayout) facts.getChildAt(index);
-            for (int side = 0; side < 2; side++) {
-                TextView text = (TextView) row.getChildAt(side);
-                if (!wanted.get(index)[side].contentEquals(text.getText())) text.setText(wanted.get(index)[side]);
-            }
-        }
-    }
-
-    private LinearLayout factRow(boolean divided) {
-        LinearLayout row = new LinearLayout(ui.context());
-        // Con il testo molto grande etichetta e valore non stanno affiancati: uno sopra l'altro.
-        boolean stacked = ui.context().getResources().getConfiguration().fontScale > 1.35f;
-        row.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        row.setGravity(stacked ? Gravity.START : Gravity.CENTER_VERTICAL);
-        row.setPadding(0, ui.dp(tight() ? 5 : 9), 0, ui.dp(tight() ? 5 : 9));
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) row.setScreenReaderFocusable(true);
-        if (divided) {
-            // Filo sottile tra le righe, disegnato sopra lo sfondo della riga: nessuna vista in più.
-            android.graphics.drawable.ColorDrawable line = new android.graphics.drawable.ColorDrawable(Color.argb(26, 170, 230, 228)) {
-                @Override public void draw(android.graphics.Canvas canvas) {
-                    canvas.save();
-                    canvas.clipRect(getBounds().left, getBounds().top, getBounds().right, getBounds().top + Math.max(1, ui.dp(1) / 2));
-                    super.draw(canvas);
-                    canvas.restore();
-                }
-            };
-            row.setBackground(line);
-        }
-        TextView label = ui.text("", 13, NexusUi.MUTED), value = ui.text("", 13, NexusUi.TEXT);
-        label.setFontFeatureSettings("tnum");
-        value.setFontFeatureSettings("tnum");
-        value.setGravity(stacked ? Gravity.START : Gravity.END);
-        value.setLineSpacing(ui.dp(2), 1f);
-        value.setPadding(ui.dp(stacked ? 0 : 16), 0, 0, 0);
-        row.addView(label, new LinearLayout.LayoutParams(-2, -2));
-        row.addView(value, stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1f));
-        return row;
-    }
-
-    /**
-     * Cambia la scena e porta ogni pezzo dal posto vecchio a quello nuovo in un solo movimento: la disposizione finale si
-     * calcola subito, poi si animano solo spostamento e scala (nessuna misura a ogni fotogramma).
-     */
-    private void reflow(Runnable change, View entering) {
-        List<View> pieces = new ArrayList<>();
-        pieces.add(emblemHolder);
-        for (int index = 0; index < columnView.getChildCount(); index++) pieces.add(columnView.getChildAt(index));
-        float[][] before = new float[pieces.size()][];
-        for (int index = 0; index < before.length; index++) before[index] = place(pieces.get(index));
-        float size = Math.min(emblemHolder.getWidth(), emblemHolder.getHeight()) * emblemHolder.getScaleY();
-        change.run();
-        if (!builtWide) {
-            columnView.measure(View.MeasureSpec.makeMeasureSpec(columnView.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
-            int[] fit = fit(sceneView, columnView.getMeasuredHeight());
-            if (fit != null) {
-                emblemHolder.getLayoutParams().height = fit[0];
-                sceneView.setPadding(0, fit[1], 0, 0);
-            }
-        }
-        sceneView.requestLayout();
-        emblemHolder.requestLayout();
-        int shownAt = generation;
-        sceneView.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-            @Override public boolean onPreDraw() {
-                sceneView.getViewTreeObserver().removeOnPreDrawListener(this);
-                if (shownAt != generation) return true;
-                for (int index = 0; index < pieces.size(); index++) {
-                    View piece = pieces.get(index);
-                    if (piece.getVisibility() != View.VISIBLE) continue;
-                    piece.animate().cancel();
-                    piece.setTranslationX(0f);
-                    piece.setTranslationY(0f);
-                    boolean appears = piece == entering;
-                    float[] now = place(piece);
-                    if (piece == emblemHolder) {
-                        float ratio = size / Math.max(1f, Math.min(piece.getWidth(), piece.getHeight()));
-                        piece.setPivotX(piece.getWidth() / 2f);
-                        piece.setPivotY(piece.getHeight() / 2f);
-                        piece.setScaleX(ratio);
-                        piece.setScaleY(ratio);
-                    }
-                    // Chi entra nasce al suo posto; gli altri partono da dove si vedevano.
-                    piece.setTranslationX(appears ? 0f : before[index][0] - now[0]);
-                    piece.setTranslationY(appears ? ui.dp(10) : before[index][1] - now[1]);
-                    piece.setAlpha(appears ? 0f : piece.getAlpha());
-                    piece.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(appears ? motion.duration(REFLOW_MS / 2) : 0L)
-                        .setDuration(motion.duration(appears ? NexusMotion.CONTENT_SWAP : REFLOW_MS)).setInterpolator(motion.emphasized()).start();
-                }
-                return true;
-            }
-        });
-    }
-
-    private static final int REFLOW_MS = 380;
-
-    /** Centro di una vista nella scena, com'è a schermo adesso (animazioni in corso comprese). */
-    private float[] place(View view) {
-        float x = view.getWidth() / 2f, y = view.getHeight() / 2f;
-        for (View at = view; at != null && at != sceneView; at = at.getParent() instanceof View ? (View) at.getParent() : null) {
-            x += at.getLeft() + at.getTranslationX();
-            y += at.getTop() + at.getTranslationY();
-        }
-        return new float[] { x, y };
     }
 
     /** Stessi pulsanti: cambiano solo etichetta e stato, e chi li sta toccando non li perde. */

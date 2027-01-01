@@ -546,14 +546,11 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         spec.tone = asked && !off ? WatchStage.WARM : WatchStage.GREY;
         spec.energy = ControlCoreView.ENERGY_IDLE;
         spec.life = asked && !off ? .8f : .45f;
-        spec.badge = off || starts ? "power" : asked ? "restart" : null;
-        spec.said = down ? "PC spento" : asked ? "Il PC si riavvia" : network ? "PC non raggiungibile" : "Orologio senza rete";
-        // Il segno dice che cos'è spento; si scrive solo perché adesso non si può accendere.
-        spec.detail = starts ? wake.unanswered() ? "Nessuna risposta" : ""
-            : wake.blocked() ? "La VPN chiude la rete di casa"
-            : asked && !off ? ""
-            : !network ? "Senza rete" : off || wake.elsewhere() ? "Fuori dalla rete di casa"
-            : LinkRoute.throughPhone(this) != null ? "Tailscale spento sul telefono" : "Telefono lontano";
+        // Solo segni, gli stessi del telefono; le parole restano ai lettori di schermo.
+        spec.badge = starts ? "power" : asked && !off ? "restart" : !network ? "no-network" : wake.blocked() ? "vpn"
+            : off || wake.elsewhere() ? "away" : LinkRoute.throughPhone(this) == null ? "phone-far" : null;
+        spec.said = starts && wake.unanswered() ? "Il PC non ha risposto" : down ? "PC spento" : asked ? "Il PC si riavvia" : !network ? "Orologio senza rete"
+            : "vpn".equals(spec.badge) ? "La VPN chiude la rete di casa" : "away".equals(spec.badge) ? "Fuori dalla rete di casa" : "phone-far".equals(spec.badge) ? "Telefono lontano" : "PC non raggiungibile";
         if (starts) {
             spec.tone = WatchStage.CALM;
             spec.energy = ControlCoreView.ENERGY_LISTENING;

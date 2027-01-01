@@ -233,6 +233,8 @@ public final class ControlCoreView extends NexusCanvasView {
         if (!moving) return;
         // Mentre reagisce segue lo schermo; quando respira soltanto bastano 60 fotogrammi, e 30 se è un piccolo emblema.
         boolean settled = born >= 1f && Math.abs((orbit ? 1f : 0f) - orbitShown) < .01f && !leaning && toneMix >= 1f && Math.abs(energyTarget - energy) < .02f && Math.abs(hollowTarget - hollow) < .01f && Math.abs(lifeTarget - life) < .02f;
+        // Una luce che percorre l'orbita si vede muovere: segue lo schermo intero, non uno fotogramma sì e uno no.
+        if (orbit && !calm && (steps > 0 || pc == PC_SOUGHT || ringUntil > now)) settled = false;
         removeCallbacks(nextFrame);
         if (settled && calm && tempo < .015f) {
             if (!asleep) { asleep = true; motion.sleep(this::wake); }

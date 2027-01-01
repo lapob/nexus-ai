@@ -6,18 +6,16 @@ import local.nexus.console.ui.ControlCoreView;
 import local.nexus.console.ui.Notice;
 import local.nexus.console.ui.NexusUi;
 
-import android.graphics.Color;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
-import android.widget.TextView;
 
 import org.json.JSONObject;
 
 /**
  * Varco offline: sostituisce l'intero contenuto finché il server non risponde e offre solo ciò che serve a
- * tornare online — accendere il PC dalla sua stessa rete (Wake-on-LAN) tenendo premuto l'emblema, riaccendere il server
- * o tutto (server e AI).
+ * tornare online — accendere il PC dalla sua stessa rete (Wake-on-LAN) o riaccendere il server, sempre tenendo premuto
+ * l'emblema. Nessuna parola: il segno al centro dice che cosa manca, l'orbita quanto manca; un tocco ricontrolla subito.
  *
  * Distingue il PC irraggiungibile (nessuna risposta dal collegamento privato)
  * dal server spento con PC acceso (risponde il Desktop Bridge su /rescue): in
@@ -48,21 +46,6 @@ final class OfflineGate {
     private int place = WakeOnLan.NO_LAN;
     /** Scorciatoia «Accendi il PC»: vale per il primo esito certo, poi si dimentica. */
     private boolean wakeRequested;
-    /** Esiti dei controlli (dal più recente), nei dettagli che si aprono toccando l'emblema. Esiti uguali di fila contano come uno. */
-    private final java.util.ArrayDeque<Outcome> attempts = new java.util.ArrayDeque<>();
-    private static final int MAX_ATTEMPTS = 4;
-    private boolean factsShown;
-
-    private static final class Outcome {
-        final String text;
-        final long since;
-        long last;
-        int times = 1;
-
-        Outcome(String text, long at) { this.text = text; since = last = at; }
-
-        String describe() { return times < 2 ? text : text + "\n" + times + " volte dalle " + Formats.clock(since); }
-    }
     private long lastGateFastReconnectAt;
     /** Rientri rifiutati di fila da un server che risponde. */
     private int refusedEntries;
@@ -70,12 +53,11 @@ final class OfflineGate {
     /** Durante l'accensione non si aspetta che una ricerca partita a PC spento si arrenda: ne parte un'altra. */
     private static final long CHASE_MS = 4_000L;
     private long chasedAt;
-    private TextView pulseLine;
     private final Runnable gateProbe = this::probeGate;
     /** Accensione in sincronia con l'orologio, e il PC che dice da sé di essere pronto. */
     private final WakeEcho echo;
-    /** Orbita e riga viva del varco: prossimo controllo e ultimo contatto. */
-    private final Runnable tick = this::updatePulseLine;
+    /** L'orbita del varco: quanto manca al prossimo controllo o all'accensione. */
+    private final Runnable tick = this::updateOrbit;
 
     OfflineGate(NativeMainActivity host, ConsoleShell shell, NexusUi ui, ConsoleSession session, DeviceAuthenticator authenticator, Handler main) {
         this.host = host;
@@ -157,7 +139,7 @@ final class OfflineGate {
     void returned(long away) {
         if (!isRendered() || away < AWAY_MS) return;
         gateKind = waking() ? PC_OFFLINE : PROBING;
-        told = answered = doubted = wakeUnanswered = factsShown = false;
+        told = answered = doubted = wakeUnanswered = false;
         HomeSign.forget();
         instant = true;
         renderedGateKey = "";
@@ -206,18 +188,18 @@ final class OfflineGate {
     void show() {
         boolean entering = !isRendered();
         if (entering || answered) { told = answered = false; renderedGateKey = ""; }
-        if (entering) { factsShown = false; gateKind = waking() || dark ? PC_OFFLINE : PROBING; dark = false; if (SystemClock.elapsedRealtime() - lastGateFastReconnectAt > 60_000L) refusedEntries = 0; }
+        if (entering) { gateKind = waking() || dark ? PC_OFFLINE : PROBING; dark = false; if (SystemClock.elapsedRealtime() - lastGateFastReconnectAt > 60_000L) refusedEntries = 0; }
         renderGate();
         if (entering || (!gateProbeInFlight && SystemClock.elapsedRealtime() >= nextProbeAt)) probeGate();
-        else updatePulseLine();
+        else updateOrbit();
     }
 
     /** Dopo una rotazione: se il varco è a schermo lo ridisegna con l'impaginazione adatta, senza ripartire coi controlli. */
     void relayout() {
         if (!isRendered()) return;
         renderGate();
-        // La riga del conto alla rovescia è nuova: riparte subito (durante il disegno il varco non era ancora a schermo).
-        updatePulseLine();
+        // Durante il disegno il varco non era ancora a schermo: l'orbita riparte adesso.
+        updateOrbit();
     }
 
     private void renderGate() {
@@ -229,7 +211,7 @@ final class OfflineGate {
         int seen = seen();
         String key = seen + ":" + gateRescueAvailable + ":" + gateOwnerStopped + ":" + gateAiPaused + ":" + rescueStartInFlight + ":" + wakeInFlight
             + ":" + waking() + ":" + wakeUnanswered + ":" + (config.screenWidthDp > config.screenHeightDp) + ":" + ownPowerOff()
-            + ":" + canWake() + ":" + known + ":" + (seen == PC_OFFLINE || factsShown ? place : -1) + ":" + host.networked() + ":" + factsShown + ":" + (factsShown ? attemptsKey() : "");
+            + ":" + canWake() + ":" + known + ":" + (seen == PC_OFFLINE ? place : -1) + ":" + host.networked();
         if (key.equals(renderedGateKey) && isRendered()) return;
         // Dal collegamento (o da un altro stato del varco) cambia sul posto; dalla dashboard entra con una dissolvenza.
         GateStage.Spec spec = spec();
@@ -237,9 +219,8 @@ final class OfflineGate {
         instant = false;
         shell.stage().present(OWNER, spec, true);
         renderedGateKey = key;
-        pulseLine = shell.stage().pulseLine();
         main.removeCallbacks(tick);
-        updatePulseLine();
+        updateOrbit();
         consumeWakeRequest();
     }
 
@@ -274,27 +255,7 @@ final class OfflineGate {
         return told;
     }
 
-    private void toggleFacts() {
-        factsShown = !factsShown;
-        renderGate();
-    }
-
-    private String attemptsKey() {
-        StringBuilder key = new StringBuilder();
-        for (Outcome outcome : attempts) key.append(outcome.last).append(outcome.text);
-        return key.toString();
-    }
-
-    private void noteAttempt(String outcome) {
-        outcome = Character.toUpperCase(outcome.charAt(0)) + outcome.substring(1);
-        long now = System.currentTimeMillis();
-        Outcome latest = attempts.peekFirst();
-        if (latest != null && latest.text.equals(outcome)) { latest.last = now; latest.times++; return; }
-        attempts.addFirst(new Outcome(outcome, now));
-        while (attempts.size() > MAX_ATTEMPTS) attempts.removeLast();
-    }
-
-    /** Lo stato del varco come descrizione della scena: emblema, testi e i soli pulsanti utili adesso. */
+    /** Lo stato del varco come descrizione della scena: il segno, l'orbita e il gesto utile adesso. */
     private GateStage.Spec spec() {
         GateStage.Spec spec = new GateStage.Spec();
         int seen = seen();
@@ -310,54 +271,19 @@ final class OfflineGate {
         spec.pc = server ? ControlCoreView.PC_LIT : waking || !ownOff && !wakeUnanswered && host.networked() && place != WakeOnLan.SAME_LAN ? ControlCoreView.PC_SOUGHT : ControlCoreView.PC_DARK;
         // Finché si cerca è la stessa scena dell'avvio, con le tappe già fatte.
         if (seen == PROBING) { spec.steps = Opening.STEPS; spec.done = host.networked() ? Opening.PAIRED : 0; }
-        spec.emblemDescription = waking ? "PC in accensione" : seen == PC_OFFLINE ? "PC non raggiungibile"
-            : seen == SERVER_STARTING ? "Server in riaccensione" : server ? "Server spento" : "Verifica del collegamento";
-
-        // Che cosa succede lo mostra il segno; si scrive solo perché il PC adesso non si può accendere.
-        if (ready) spec.badge = "power";
-        else if (ownOff && !ownShutdown) spec.badge = "restart";
-        if (server && !gateRescueAvailable) spec.detail = "Server spento";
-        else if (seen == PC_OFFLINE && !waking) spec.detail = wakeUnanswered ? "Nessuna risposta" : !host.networked() ? "Telefono senza rete"
-            : place == WakeOnLan.VPN_BLOCKS ? "La VPN chiude la rete di casa" : place != WakeOnLan.SAME_LAN && WakeOnLan.known(ui.context()) ? "Fuori dalla rete di casa" : "";
-
-        int bright = Color.rgb(211, 242, 241), soft = Color.rgb(142, 211, 211);
-        boolean starting = gateKind == SERVER_STARTING || rescueStartInFlight;
-        // Senza punto di ripristino sul PC il pulsante non potrebbe mai funzionare.
-        if (server && gateRescueAvailable && !starting) {
-            // Con il motore AI spento dal proprietario: «Accendi tutto» (server e AI) oppure solo il server.
-            boolean offerAll = gateAiPaused;
-            spec.actions.add(new GateStage.Action("start", offerAll ? "Accendi tutto" : "Riaccendi il server", "power", bright, true, true,
-                offerAll ? "Riaccendi il server e il motore AI sul PC" : "Riaccendi il server NexusNXS sul PC", () -> startServerFromGate(offerAll)));
-            if (offerAll) spec.actions.add(new GateStage.Action("server-only", "Solo il server", "services", soft, false, true,
-                "Riaccendi il server lasciando spento il motore AI", () -> startServerFromGate(false)));
-        }
-        // PC spento: solo dalla sua stessa rete Control lo riaccende con il Wake-on-LAN (scheda memorizzata dal server).
-        // L'avanzamento lo mostra l'orbita.
-        if (ready) {
-            spec.holdAction = this::wakePc;
-            spec.holdLabel = "accendere il PC";
-        }
-        spec.pulse = waking;
-        spec.emblemAction = this::toggleFacts;
-        spec.emblemActionLabel = factsShown ? "chiudere i dettagli" : "aprire i dettagli";
-        addFacts(spec);
-        spec.factsShown = factsShown;
+        boolean revives = server && gateRescueAvailable && gateKind == SERVER_OFFLINE && !rescueStartInFlight;
+        spec.badge = ready || revives ? "power" : server ? gateRescueAvailable ? null : "server-off" : seen != PC_OFFLINE || waking ? null
+            : ownOff && !ownShutdown ? "restart" : !host.networked() ? "no-network" : place == WakeOnLan.VPN_BLOCKS ? "vpn"
+            : place != WakeOnLan.SAME_LAN && WakeOnLan.known(ui.context()) ? "away" : null;
+        // Ciò che il segno mostra, a parole solo per i lettori di schermo.
+        spec.emblemDescription = waking ? "PC in accensione" : seen == SERVER_STARTING || server && rescueStartInFlight ? "PC acceso, il servizio si avvia" : server ? "PC acceso, servizio spento"
+            : seen != PC_OFFLINE ? "Cerco il PC" : ready ? wakeUnanswered ? "Il PC non ha risposto" : "PC spento" : "restart".equals(spec.badge) ? "Il PC si riavvia"
+            : "no-network".equals(spec.badge) ? "Telefono senza rete" : "vpn".equals(spec.badge) ? "La VPN chiude la rete di casa"
+            : "away".equals(spec.badge) ? "Fuori dalla rete di casa" : "PC non raggiungibile";
+        if (ready) { spec.holdAction = this::wakePc; spec.holdLabel = "accendere il PC"; }
+        else if (revives) { spec.holdAction = this::startServer; spec.holdLabel = "riaccendere il servizio"; }
+        if (!waking) { spec.emblemAction = this::nudge; spec.emblemActionLabel = "controllare adesso"; }
         return spec;
-    }
-
-    /** Dettagli del caso: dov'è il telefono, ogni quanto si riprova, com'era il PC e gli esiti con la loro ora. */
-    private void addFacts(GateStage.Spec spec) {
-        java.text.SimpleDateFormat time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ITALIAN);
-        if (attempts.isEmpty()) spec.facts.add(new String[] { "Controllo", "In corso" });
-        for (Outcome outcome : attempts) spec.facts.add(new String[] { time.format(new java.util.Date(outcome.last)), outcome.describe() });
-        spec.facts.add(new String[] { "Nuovo controllo", "Ogni " + String.format(java.util.Locale.ITALIAN, nextProbeDelay() % 1_000L == 0L ? "%.0f" : "%.1f", nextProbeDelay() / 1_000f) + " secondi" });
-        if (WakeOnLan.known(ui.context()) && place != WakeOnLan.CHECKING)
-            spec.facts.add(new String[] { "Telefono", place == WakeOnLan.SAME_LAN ? "Sulla rete del PC"
-                : place == WakeOnLan.VPN_BLOCKS ? "Rete di casa chiusa dalla VPN" : "Fuori dalla rete del PC" });
-        long contact = host.lastContactAt();
-        if (contact > 0L) spec.facts.add(new String[] { "Ultimo contatto", Formats.ago(System.currentTimeMillis() - contact) });
-        String known = ControlWidget.lastKnown(ui.context());
-        if (!known.isEmpty()) spec.facts.add(new String[] { "Ultimi dati", known });
     }
 
     private void probeGate() {
@@ -382,7 +308,6 @@ final class OfflineGate {
                 gateOwnerStopped = result.optBoolean("ownerStopped");
                 gateAiPaused = result.optBoolean("aiPaused");
                 gateRescueAvailable = result.optBoolean("canStart") || "starting".equals(core) || result.optLong("retryAfterMs") > 0;
-                noteAttempt("online".equals(core) ? "PC e server attivi, rientro" : "starting".equals(core) ? "PC acceso, server in avvio" : "PC acceso, server spento");
                 if ("online".equals(core)) {
                     // Il server è tornato: si rientra subito, senza attendere il backoff
                     // (al massimo una volta ogni pochi secondi se il Core è lento).
@@ -394,14 +319,14 @@ final class OfflineGate {
                         lastGateFastReconnectAt = back;
                         host.reconnectNow();
                     }
-                    updatePulseLine();
+                    updateOrbit();
                     return;
                 }
                 // Un riavvio passa da «fermo» per un istante: si dice spento solo se lo è ancora al controllo dopo.
                 if (!"starting".equals(core) && !gateOwnerStopped && gateKind != SERVER_OFFLINE && !doubted) {
                     doubted = true;
                     scheduleProbe(DOUBT_MS);
-                    updatePulseLine();
+                    updateOrbit();
                     return;
                 }
                 gateKind = "starting".equals(core) ? SERVER_STARTING : SERVER_OFFLINE;
@@ -409,19 +334,16 @@ final class OfflineGate {
                 // Ha risposto qualcuno che non conosce questa domanda: di solito è il server stesso, già tornato, e l'app sta entrando.
                 doubted = true;
                 scheduleProbe(DOUBT_MS);
-                updatePulseLine();
+                updateOrbit();
                 return;
             } else if (status > 0) {
                 // Il collegamento privato risponde (il PC è acceso) ma non il Desktop Bridge.
-                noteAttempt("PC acceso, il server non risponde (" + status + ")");
                 gateKind = SERVER_OFFLINE;
                 gateRescueAvailable = false;
             } else if (!waking() && HomeSign.up() && WakeOnLan.place(ui.context(), this::renderIfShown) == WakeOnLan.SAME_LAN) {
                 // La macchina accetta la connessione: è accesa e occupata, si continua a cercare.
-                noteAttempt("PC acceso, risponde piano");
                 gateKind = PROBING;
             } else {
-                noteAttempt(session.rescueFailure().isEmpty() ? "Nessuna risposta" : session.rescueFailure());
                 gateKind = PC_OFFLINE;
                 gateRescueAvailable = false;
                 gateOwnerStopped = false;
@@ -437,9 +359,9 @@ final class OfflineGate {
             renderGate();
             refusedEntries = 0;
             scheduleProbe(nextProbeDelay());
-            updatePulseLine();
+            updateOrbit();
         });
-        updatePulseLine();
+        updateOrbit();
     }
 
     /** Unico punto che fissa il controllo successivo: l'orbita mostra questo conto alla rovescia. */
@@ -450,26 +372,16 @@ final class OfflineGate {
         main.postDelayed(gateProbe, delayMs);
     }
 
-    private void updatePulseLine() {
+    private void updateOrbit() {
         main.removeCallbacks(tick);
-        if (pulseLine == null || answered || !gateOnScreen()) return;
+        if (answered || !gateOnScreen()) return;
         // Un dubbio si scioglie appena si può, senza aspettare il controllo successivo.
         if (gateKind == PC_OFFLINE && seen() == PROBING) { HomeSign.feel(ui.context(), this::renderIfShown); renderGate(); main.removeCallbacks(tick); }
-        // Il conto alla rovescia lo mostra l'orbita dell'emblema: la riga cambia solo quando cambia un fatto.
         long uptimeNow = SystemClock.uptimeMillis(), offset = uptimeNow - SystemClock.elapsedRealtime();
         if (waking()) shell.stage().ring(wakeStartedAt + offset, wakeStartedAt + offset + WakeMemory.EXPECTED_MS);
         else if (seen() == PROBING || gateProbeInFlight || nextProbeAt + offset <= uptimeNow) shell.stage().ring(0L, 0L);
         else shell.stage().ring(probeEndedAt + offset, nextProbeAt + offset);
-        String text = pulseText();
-        if (!text.contentEquals(pulseLine.getText())) pulseLine.setText(text);
         main.postDelayed(tick, 1_000L);
-    }
-
-    /** Da quanto si sta accendendo. */
-    private String pulseText() {
-        if (!waking()) return "";
-        long seconds = (SystemClock.elapsedRealtime() - wakeStartedAt) / 1000L;
-        return String.format(java.util.Locale.ITALY, "%d:%02d", seconds / 60, seconds % 60);
     }
 
     /**
@@ -517,7 +429,8 @@ final class OfflineGate {
         });
     }
 
-    private void startServerFromGate(boolean withAi) {
+    /** L'AI resta com'era: si accende poi dalla sua pagina. */
+    private void startServer() {
         if (rescueStartInFlight || !gateRescueAvailable || gateKind != SERVER_OFFLINE) return;
         authenticator.authenticateThen(() -> {
             if (!gateOnScreen()) return;
@@ -527,7 +440,6 @@ final class OfflineGate {
                 if (status != 201 || challenge == null) { rescueStartFailed(challenge); return; }
                 JSONObject body = new JSONObject();
                 try {
-                    if (withAi) body.put("withAi", true);
                     body.put("deviceProof", new JSONObject()
                         .put("challengeId", challenge.optString("challengeId"))
                         .put("signature", session.signPayload(challenge.optString("payload"))));

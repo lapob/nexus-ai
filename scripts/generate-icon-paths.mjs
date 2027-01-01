@@ -39,11 +39,12 @@ export const CONTROL_MAP = Object.freeze({
   search: 'search', look: 'eye', pin: 'pin', tune: 'sliders-horizontal', timer: 'timer', mic: 'mic', voice: 'audio-lines', volume: 'volume-2', people: 'users', person: 'user',
   folder: 'folder', 'folder-open': 'folder-open', note: 'file-text', 'send-file': 'file-up', image: 'image', video: 'clapperboard', code: 'code-xml', terminal: 'square-terminal', chat: 'message-circle',
   browser: 'globe', game: 'gamepad-2', phone: 'smartphone', supremo: 'monitor', network: 'network', update: 'download', backup: 'database', disk: 'hard-drive', gpu: 'gpu', ram: 'memory-stick',
-  heat: 'thermometer', load: 'gauge', pulse: 'activity', claude: 'sparkle', chrome: 'globe', brave: 'shield', vlc: 'circle-play', obs: 'video'
+  heat: 'thermometer', load: 'gauge', pulse: 'activity', 'no-network': 'wifi-off', vpn: 'globe-lock', 'server-off': 'server-off', 'phone-far': 'bluetooth-off', claude: 'sparkle', chrome: 'globe', brave: 'shield', vlc: 'circle-play', obs: 'video'
 });
 
 /** Segni che la famiglia non ha, disegnati con le stesse regole: griglia 24, solo tratto. */
 const CONTROL_OWN = Object.freeze({
+  away: 'M9.6 4.1L10.709 2.472a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v8.2M6.6 5.99L3.709 8.472A2 2 0 0 0 3 10v9a2 2 0 0 0 2 2h14a2 2 0 0 0 1.4 -.57M2.5 2.5l19 19',
   take: 'M9 4.5H7a2 2 0 0 0 -2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-13a2 2 0 0 0 -2 -2h-2M9.5 2.5h5a.5 .5 0 0 1 .5 .5v3a.5 .5 0 0 1 -.5 .5h-5a.5 .5 0 0 1 -.5 -.5v-3a.5 .5 0 0 1 .5 -.5zM12 10.5v6.5M9 14.2l3 3l3 -3',
   give: 'M9 4.5H7a2 2 0 0 0 -2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-13a2 2 0 0 0 -2 -2h-2M9.5 2.5h5a.5 .5 0 0 1 .5 .5v3a.5 .5 0 0 1 -.5 .5h-5a.5 .5 0 0 1 -.5 -.5v-3a.5 .5 0 0 1 .5 -.5zM12 17.2v-6.5M9 13.7l3 -3l3 3'
 });

@@ -46,17 +46,13 @@ final class WatchStage extends FrameLayout {
         /** Niente da leggere né da toccare: c'è solo il nucleo. */
         boolean bare() { return title.isEmpty() && detail.isEmpty() && single == null && yesGlyph == null; }
 
-        /** Un solo suggerimento: il nucleo resta grande al centro e le parole gli stanno sotto, nell'arco basso. */
-        boolean hint() { return title.isEmpty() && !detail.isEmpty() && single == null && yesGlyph == null; }
-
-        private String shape() { return hint() + "|" + title + "|" + (yesGlyph != null) + "|" + single; }
+        private String shape() { return title + "|" + (yesGlyph != null) + "|" + single; }
     }
 
     private final NexusUi ui;
     private final TextView title, detail;
     private final LinearLayout words;
-    private final int size;
-    private static final float WORDS_Y = .43f, HINT_Y = .745f, HINT_SIDE = .05f;
+    private static final float WORDS_Y = .43f;
     private final WatchKey yes, no;
     private final Button single;
     private String shape = "";
@@ -64,7 +60,6 @@ final class WatchStage extends FrameLayout {
     WatchStage(NexusUi ui, int size) {
         super(ui.context());
         this.ui = ui;
-        this.size = size;
         title = line(ui.bold(ui.text("", 16, NexusUi.TEXT)), 1);
         title.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         detail = line(ui.text("", 12, NexusUi.MUTED), 2);
@@ -123,9 +118,6 @@ final class WatchStage extends FrameLayout {
         title.setText(spec.title);
         title.setVisibility(spec.title.isEmpty() ? GONE : VISIBLE);
         detail.setText(spec.detail);
-        int side = spec.hint() ? Math.round(size * HINT_SIDE) : 0;
-        words.setPadding(side, 0, side, 0);
-        words.setTranslationY(spec.hint() ? size * (HINT_Y - WORDS_Y) : 0f);
         boolean question = spec.yesGlyph != null;
         yes.setVisibility(question ? VISIBLE : GONE);
         no.setVisibility(question ? VISIBLE : GONE);
