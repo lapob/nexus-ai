@@ -5,6 +5,7 @@
 import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2027-01-01", label: "1 gennaio 2027", tag: "Migliorato", title: "O c’è, o non c’è", text: "Quando l’AI non è a disposizione la pagina mostra solo il nucleo e «Non disponibile». Appena torna si riapre da sola, dove eri. Uguale sul web e nell’app per PC." },
   { date: "2027-01-01", label: "1 gennaio 2027", tag: "Migliorato", title: "Dice solo ciò che è certo", text: "Se la connessione salta per un attimo, la web app e l’app per PC controllano di nuovo prima di dirti che qualcosa non va." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Nuovo", title: "La vedi lavorare", text: "Mentre ragiona leggi i suoi pensieri. Mentre cerca compaiono i siti, ognuno col suo logo, e si accendono quando li legge." },
   { date: "2026-12-31", label: "31 dicembre 2026", tag: "Migliorato", title: "Immagini di un’altra categoria", text: "Volti, mani e luce sembrano fotografati, le quantità sono quelle che chiedi e le scritte escono giuste. Anche nell’app per PC." },

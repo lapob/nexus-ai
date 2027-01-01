@@ -375,7 +375,7 @@ const worker = {
   async scheduled(controller: { scheduledTime: number }, env: Env, ctx: ExecutionContext): Promise<void> {
     if (!env.UPDATE_HEALTH) return;
     const db = env.UPDATE_HEALTH;
-    ctx.waitUntil(checkNexusNxsAi().then((status) => recordProbe(db, new Date(controller.scheduledTime || Date.now()), status.online))
+    ctx.waitUntil(checkNexusNxsAi().then((status) => recordProbe(db, new Date(controller.scheduledTime || Date.now()), status.ready))
       .catch(() => console.warn("NEXUSNXS_UPTIME_RECORD_FAILED")));
   },
 };
