@@ -3,6 +3,8 @@
  * @description Le poche cose della conversazione che una frase dice da sola: conferma, correzione, «ancora non va». Il resto lo
  * capisce il modello leggendo: una parola come «problema» o «poi» non basta per attribuire un'intenzione a chi scrive.
  */
+const { detectResponseLanguage } = require('./language-policy');
+
 // #region 01 — Continuità della conversazione
 
 const RESPECT = 'Critiche, correzioni, disaccordo e toni bruschi non cambiano la qualità dell’aiuto: resta calmo e utile. Per richieste dannose dai limiti chiari e alternative sicure; non simulare sofferenza o colpa. Non ostacolare mai interruzione, cancellazione dei dati o apertura di una nuova conversazione.';
@@ -34,6 +36,8 @@ const ASKS_MORE = /\b(?:approfond\w*|dettagliat\w*|complet\w*|esaustiv\w*|guida|
 /** Una foto senza una domanda: una pagina si trascrive, il resto si descrive. Vale per quaderni, biglietti, lavagne e scontrini, senza doverlo chiedere. */
 const READS_PAGE = 'C’è un’immagine e nessuna domanda precisa. Se è una pagina di quaderno, un appunto, un biglietto, una lavagna, uno scontrino o un documento, trascrivilo tutto nell’ordine della pagina: stessi titoli, elenchi, a capo, numeri, date e simboli. Comincia dal testo, senza premesse e senza commenti finali. Non correggere, non riassumere, non completare: dove una parola non si legge scrivi [?], dove sei incerto aggiungi (?). Se invece è una foto, un disegno, un grafico o la schermata di un programma, di’ in due o tre frasi che cosa mostra e che cosa conta.';
 const LOOKS = 'C’è un’immagine: rispondi alla domanda usando ciò che si vede davvero. Non trascriverla e non elencarne ogni parola, salvo che lo chieda; ciò che non si distingue, dillo.';
+/** Nelle altre lingue la frase non si riconosce a occhio: decide il modello che la capisce. */
+const ANY_PICTURE = `Se il messaggio chiede soltanto di guardare, analizzare, leggere o trascrivere l’immagine, vale questo: ${READS_PAGE} Se invece chiede altro: ${LOOKS}`;
 /** «Analizza gli allegati.» è la frase messa dall'app quando si manda solo la foto. */
 const JUST_THE_PICTURE = /^(?:analizza (?:gli allegati|l['’]immagine|la foto|questa? \p{L}+)|(?:trascriv|legg|copia|digitalizz|riscriv|trasforma)\p{L}*\b[^?]*|)[.!…\s]*$/iu;
 /** «Perché il pane diventa duro?»: curiosità di tutti i giorni, non una lezione. */
@@ -42,7 +46,7 @@ const WONDERS = /^(?:e |ma |scusa[,]? )?(?:perch[eé]|come mai|a cosa serv\p{L}+
 function conversationalGuidance(question, history = [], { picture = false } = {}) {
   const text = String(question || '').trim();
   const started = (Array.isArray(history) ? history : []).some((turn) => turn?.role === 'assistant' && String(turn.content || '').trim());
-  const signals = picture ? [JUST_THE_PICTURE.test(text) ? READS_PAGE : LOOKS] : [];
+  const signals = picture ? [JUST_THE_PICTURE.test(text) ? READS_PAGE : detectResponseLanguage(text) === 'italiano' || text.length > 60 || /[?？؟]/u.test(text) ? LOOKS : ANY_PICTURE] : [];
   if (started && CONFIRMS.test(text)) signals.push('È una conferma breve: vale per l’ultima proposta concreta della conversazione, senza chiedere di ripetere e senza andare oltre quella proposta.');
   else if (started && CORRECTS.test(text)) signals.push('È una correzione: vale la nuova formulazione; conserva il resto e rispondi sul cambiamento, senza ricominciare da zero.');
   if (started && PERSISTS.test(text)) signals.push('È un problema persistente: la soluzione di prima non è bastata. Niente scuse: cambia strada, parti dalla causa e di’ come verificarlo.');

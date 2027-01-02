@@ -19,6 +19,13 @@ const NOT_GENERATION = /^(?:come|perch[eé]|cosa|quale|quali|chi|dove|quando|spi
 // Diagrammi, grafici e formati di codice li prepara meglio la chat (Mermaid, SVG, HTML).
 const BETTER_AS_TEXT = /\b(?:schem[ai]|diagramm[ai]|grafic[oi]|tabell[ae]|flowchart|diagram|chart|graph|table|mermaid|svg|html|css|codice|code|ascii)\b/i;
 
+// Le altre lingue: «dibuja un gato», «erstelle ein Bild von…», «猫の絵を描いて». Comando all'inizio e oggetto visivo poco dopo, o solo il verbo del disegnare.
+const WORLD_DRAW = /^[\s¿¡]*(?:por favor,?\s+|bitte\s+|s['’]il te plaît,?\s+|пожалуйста,?\s+|будь ласка,?\s+)?(?:dib[uú]ja(?:me)?|dessine(?:-moi)?|zeichne|male?|desenh[ae]|teken|schilder|narysuj|namaluj|нарисуй|намалюй|rita|tegn|piirrä|nakresli|rajzolj|desenează|nacrtaj|нацртај|нарисувай|ζωγράφισε|gambar(?:kan)?|vẽ|ارسم|צייר|نقاشی کن)(?![\p{L}\p{M}])\s+\S/iu;
+const WORLD_IMAGE = new RegExp(String.raw`^[\s¿¡]*(?:por favor,?\s+|bitte\s+|пожалуйста,?\s+)?(?:${'crea(?:me)?|genera(?:me)?|haz(?:me)?|créer?|crée|génère|fais(?:-moi)?|erstelle?|erzeuge|generiere|mach(?:e)?|cri[ae]|ger[ae]|faça|maak|genereer|stwórz|wygeneruj|zrób|создай|сгенерируй|сделай|створи|згенеруй|зроби|skapa|lag|luo|vytvoř|vytvor|készíts|creează|napravi|създай|δημιούργησε|buat(?:kan)?|tạo|أنشئ|اصنع|צור|بساز'})(?![\p{L}\p{M}])[^.?!]{0,24}?(?<![\p{L}])(?:${'imagen|foto\\p{L}*|ilustraci[oó]n|dibujo|image|photo|illustration|dessin|bild|grafik|imagem|ilustração|desenho|afbeelding|plaatje|tekening|obraz(?:ek)?|zdjęcie|картинк\\p{L}*|изображени\\p{L}*|рисунок|зображення|малюнок|poster|logo|bilde|kuva|obrázok|kép|imagine|sliku|картина|εικόνα|gambar|hình ảnh|bức ảnh|صورة|תמונה|تصویر'})(?![\p{L}\p{M}])[\s\S]*\S`, 'iu');
+// Dove il verbo sta in fondo: giapponese, cinese, coreano, hindi, turco.
+const WORLD_IMAGE_LAST = /(?:描いて|(?:絵|画像|イラスト|写真)を?(?:作|生成|作成)|画(?:一|个|個|张|張|幅|只|隻)|(?:生成|制作|製作|创建|創建).{0,24}(?:图片|圖片|图像|圖像|插画|插畫|海报|海報)|그려\s?(?:줘|주세요)|(?:이미지|그림|사진).{0,6}(?:만들|생성)|(?:चित्र|तस्वीर|इमेज).{0,6}बना|(?:resmi?|görsel\p{L}*)\s+(?:çiz|oluştur|yap)|çiz\s*$)/iu;
+const worldImage = (text: string) => text.length <= 400 && !/[?？؟]\s*$/u.test(text) && (WORLD_DRAW.test(text) || WORLD_IMAGE.test(text) || WORLD_IMAGE_LAST.test(text));
+
 /** Formato dalle parole della richiesta: verticale, orizzontale o quadrato (predefinito). */
 export function sizeFor(text: string): ImageSize {
   if (/\b(?:verticale|ritratto|portrait|vertical|story|storie|9:16|2:3|telefono|smartphone|poster|locandina)\b/i.test(text)) return '1024x1536';
@@ -41,7 +48,7 @@ export function parseImageRequest(raw: string): ImageRequest | null {
   if (NOT_GENERATION.test(text) || BETTER_AS_TEXT.test(text) || text.includes('```')) return null;
   if (DRAW.test(text)) return { prompt: text, size: sizeFor(text) };
   const intent = text.match(INTENT);
-  if (!intent) return null;
+  if (!intent) return worldImage(text) ? { prompt: text, size: sizeFor(text) } : null;
   const rest = text.slice(intent[0].length).trim();
   // Senza soggetto ("crea un'immagine") si passa alla chat, che chiede cosa disegnare.
   if (rest.split(/\s+/).filter(Boolean).length < 1) return null;

@@ -57,7 +57,27 @@ const RECENT_YEAR_PATTERN = /(?<![\d.,])20(?:2[4-9]|3\d)(?![\d.,]*\d)/u;
 const CREATES_PATTERN = /^\s*(?:(?:per\s+favore|please)[\s,]+)?(?:scriv\p{L}*|crea\p{L}*|genera\p{L}*|inventa\p{L}*|disegna\p{L}*|traduc\p{L}*|riscriv\p{L}*|corregg\p{L}*|riassum\p{L}*|calcola\p{L}*|risolv\p{L}*|immagina\p{L}*|write|create|translate|rewrite|fix|summari[sz]e|imagine|calculate|solve)(?![\p{L}])/iu;
 const WORKS_OUT_PATTERN = /\b(?:sconto|percentual\p{L}*|in\s+tutto|totale|se\s+(?:compro|ne\s+compro|un[ao]?))(?![\p{L}])/iu;
 
+/** Fatti che cambiano e richieste di cercare nelle altre lingue: tempo, notizie, prezzi, cambi, cariche, risultati. */
+const WORLD_FRESH_PATTERN = new RegExp([
+  String.raw`(?<![\p{L}])(?:${[
+    'qué tiempo', 'el tiempo (?:en|de|hoy|mañana)', 'pronóstico', 'noticias', 'cuánto cuesta', 'precio actual', 'quién es el president\\p{L}*', 'quién ganó', 'resultados? del? partido',
+    'quel temps', 'météo', 'actualités', 'dernières nouvelles', 'combien coûte', 'prix actuel', 'qui est le président', 'qui a gagné',
+    'wetter', 'wettervorhersage', 'nachrichten', 'neuigkeiten', 'wie viel kostet', 'aktuell\\p{L}*', 'wer ist (?:der|die) (?:bundes)?(?:kanzler|präsident)\\p{L}*', 'wer hat gewonnen',
+    'previsão do tempo', 'como (?:está|estará) o tempo', 'notícias', 'quanto custa', 'preço atual', 'quem é o presidente', 'quem ganhou',
+    'het weer', 'weerbericht', 'nieuws', 'hoeveel kost', 'wie is de (?:president|premier)', 'pogod\\p{L}*', 'wiadomości', 'ile kosztuje', 'kto jest prezydentem', 'aktualn\\p{L}*',
+    'погод\\p{L}*', 'новост\\p{L}*', 'новин\\p{L}*', 'сколько стоит', 'скільки коштує', 'курс (?:доллара|евро|валют|долара|євро)', 'кто президент', 'хто президент',
+    'hava durumu', 'haberler\\p{L}*', 'dolar kuru', 'väder\\p{L}*', 'vejret', 'været', 'nyheter', 'nyheder', 'sää', 'uutiset', 'počasí', 'počasie', 'zprávy', 'správy', 'időjárás', 'hírek', 'vremea', 'știri', 'vrijeme danas', 'vijesti', 'времето', 'новини',
+    'καιρός', 'νέα σήμερα', 'ειδήσεις', 'cuaca', 'berita', 'harga', 'thời tiết', 'tin tức', 'الطقس', 'طقس', 'أخبار', 'الأخبار', 'سعر', 'מזג האוויר', 'חדשות', 'آب و هوا', 'اخبار', 'قیمت'
+  ].join('|')})(?![\p{L}\p{M}])`,
+  '天気|ニュース|最新|株価|為替|値段はいくら|天气|天氣|新闻|新聞|股价|股價|汇率|匯率|날씨|뉴스|최신|환율|주가|मौसम|समाचार|ख़बर|खबर|আবহাওয়া|খবর|อากาศ|ข่าว|ราคา|வானிலை|செய்தி|వాతావరణం|వార్తలు|हवामान|बातम्या|હવામાન|સમાચાર'
+].join('|'), 'iu');
+const WORLD_SEARCH_PATTERN = /(?<![\p{L}])(?:busca(?:me)?|búscame|cherche(?:-moi)?|recherche|such(?:e)? (?:im|nach|mir)|pesquis[ae]|procur[ae]|zoek|wyszukaj|poszukaj|найди|поищи|знайди|пошукай|internette|ara(?:ştır)|cari(?:kan)? di internet|tìm kiếm|ابحث|חפש|جستجو)(?![\p{L}\p{M}])|検索|調べて|搜索|搜尋|查一下|검색|찾아|खोज/iu;
+/** «Scrivi», «traduci», «riassumi» nelle altre lingue: il testo lo fa il modello. */
+const WORLD_CREATES_PATTERN = /^[\s¿¡]*(?:por favor,?\s+|bitte\s+|s['’]il te plaît,?\s+|пожалуйста,?\s+)?(?:escrib|crea|traduc|resum|écri|cré|tradui|résum|schreib|erstell|übersetz|fass|escrev|cri[ae]|traduz|schrijf|maak|vertaal|napisz|stwórz|przetłumacz|напиши|создай|переведи|створи|переклади|اكتب|ترجم)|書いて|訳して|翻訳|翻译|翻譯|写一|寫一|써\s?줘|번역|लिख|अनुवाद/iu;
+const worldLookup = (text) => text.length <= 300 && !WORLD_CREATES_PATTERN.test(text) && (WORLD_FRESH_PATTERN.test(text) || WORLD_SEARCH_PATTERN.test(text));
+
 function isLookup(text) {
+  if (worldLookup(text)) return true;
   if (text.length > 300 || CREATES_PATTERN.test(text) || (isClockQuestion(text) && !/\ba\s+che\s+ora\b/iu.test(text)) || ABOUT_ME_PATTERN.test(text.replace(/\b(?:vorrei|voglio)\s+sapere\b|\bposso\b|\bmi\s+(?:consigli|sai|puoi|dici|trovi|cerchi)\b/giu, ' ').replace(/(?<![\p{L}])i(?=\s)/gu, ' '))) return false;
   if (NAMED_PATTERN.test(text)) return true;
   if (WORKS_OUT_PATTERN.test(text)) return false;

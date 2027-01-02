@@ -9,7 +9,7 @@ import type { IconName } from './Icon';
 export interface SlashCommand { command: string; label: string; icon: IconName; template: string; opens?: 'translate' }
 
 export const SLASH_COMMANDS: SlashCommand[] = [
-  { command: 'immagine', label: 'Crea un’immagine (descrivila anche in italiano)', icon: 'image', template: '/immagine ' },
+  { command: 'immagine', label: 'Crea un’immagine', icon: 'image', template: '/immagine ' },
   { command: 'riassumi', label: 'Riassumi in punti chiave', icon: 'list', template: 'Riassumi in punti chiave, con una sintesi finale, ' },
   { command: 'traduci', label: 'Traduci in inglese (o indica la lingua)', icon: 'translate', template: 'Traduci in inglese, mantenendo tono e formattazione, ' },
   { command: 'documento', label: 'Traduci un documento con la stessa impaginazione', icon: 'translate', template: '', opens: 'translate' },
