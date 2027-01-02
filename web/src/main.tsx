@@ -1,20 +1,14 @@
 /**
  * @module web/main
- * @description Ingresso della nuova web app: font locale, stile e montaggio React.
+ * @description Ingresso della web app: prima la lingua del dispositivo, poi tutto il resto. Si scarica solo il dizionario
+ * che serve, insieme all'app; l'italiano è già nei testi.
  */
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/geist';
-import '@fontsource-variable/geist-mono';
-import './styles.css';
-import './print.css';
-import { App } from './App';
-import { applyAppearance, getAppearance } from './appearance';
+import { dictionaries } from 'virtual:dictionaries';
+import { chosenLanguage, pickLanguage } from './language';
+import { setLanguage } from './locale';
 
-// Aspetto scelto (accento, movimento, testo, densità) applicato prima del primo disegno: nessun lampo.
-applyAppearance(getAppearance());
-
-// Feedback al tocco caricato a parte: non pesa sull'avvio, arriva prima del primo tocco.
-void import('./press').then(({ installPressFeedback }) => installPressFeedback()).catch(() => {});
-void import('./icon-motion').then(({ installIconMotion }) => installIconMotion()).catch(() => {});
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+const code = pickLanguage([chosenLanguage(), ...(navigator.languages ?? [navigator.language])].filter(Boolean));
+document.documentElement.lang = code;
+document.documentElement.dir = /^(?:ar|he|fa|ur)$/.test(code) ? 'rtl' : 'ltr';
+const words = code === 'it' ? null : dictionaries[code]().then((module) => module.default, () => null);
+void Promise.resolve(words).then((found) => { setLanguage(code, found); return import('./start'); });

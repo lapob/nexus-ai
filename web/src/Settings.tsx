@@ -4,6 +4,7 @@
  * testo, densità), Voce (microfono), Dati e privacy (dove stanno i dati, esportazione, cancellazione) e Informazioni
  * (licenza e link legali). Ogni voce esiste in un solo posto. Caricato alla prima apertura: fuori dal modulo d'ingresso.
  */
+import { INTERFACE_LANGUAGES, chooseLanguage, chosenLanguage } from './language';
 import { m, AnimatePresence } from 'framer-motion';
 import { SHEET, VEIL } from './motion';
 import { Suspense, lazy, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
@@ -90,6 +91,12 @@ function MicrophonePicker() {
   );
 }
 
+/** Ogni lingua si presenta con il suo nome. */
+const LANGUAGE_OPTIONS = [{ value: '', label: 'Auto' }, ...INTERFACE_LANGUAGES.map((code) => ({ value: code, label: new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code })).sort((a, b) => a.label.localeCompare(b.label))];
+function LanguagePicker() {
+  return <Suspense fallback={<div className="field select-trigger" aria-hidden="true" />}><Select className="field" value={chosenLanguage()} options={LANGUAGE_OPTIONS} ariaLabel="Lingua dell’interfaccia" onChange={chooseLanguage} /></Suspense>;
+}
+
 function useAppearance(): Appearance {
   const [value, setValue] = useState(getAppearance);
   useEffect(() => onAppearance(setValue), []);
@@ -134,6 +141,7 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
         <Row title="Lunghezza delle risposte" hint="Quanto si dilunga quando risponde."><Segmented label="Lunghezza delle risposte" value={preferences.responseStyle} onChange={(value) => set({ responseStyle: value })} options={[['concise', 'Concise'], ['natural', 'Naturali'], ['detailed', 'Dettagliate']]} /></Row>
         <Row title="Tono" hint="Il modo in cui ti parla."><Segmented label="Tono" value={preferences.tone} onChange={(value) => set({ tone: value })} options={[['neutral', 'Equilibrato'], ['warm', 'Caloroso'], ['direct', 'Diretto']]} /></Row>
         <Row title="Lingua delle risposte" hint="Auto: la lingua in cui scrivi."><Segmented label="Lingua" value={preferences.responseLanguage} onChange={(value) => set({ responseLanguage: value })} options={[['auto', 'Auto'], ['it', 'IT'], ['en', 'EN'], ['es', 'ES'], ['fr', 'FR'], ['de', 'DE']]} /></Row>
+        <Row title="Lingua dell’interfaccia" hint="Auto: la lingua del tuo dispositivo."><LanguagePicker /></Row>
       </>
     ),
     appearance: (

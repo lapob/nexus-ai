@@ -11,7 +11,7 @@ const dist = path.join(root, 'renderer-dist', 'assets');
 if (!fs.existsSync(dist)) throw new Error('renderer-dist assente: esegui prima npm run build:renderer.');
 const files = fs.readdirSync(dist).map((name) => ({ name, bytes: fs.statSync(path.join(dist, name)).size }));
 const scripts = files.filter((file) => file.name.endsWith('.js'));
-const entry = scripts.find((file) => /^index-.*\.js$/.test(file.name));
+const entry = scripts.find((file) => /^start-.*\.js$/.test(file.name));
 const html = fs.readFileSync(path.join(root, 'renderer-dist', 'index.html'), 'utf8');
 const source = entry ? fs.readFileSync(path.join(dist, entry.name), 'utf8') : '';
 // #endregion

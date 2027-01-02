@@ -3,6 +3,7 @@
  * @description Progetti come in Claude: cartelle di conversazioni con istruzioni e file propri, usati come contesto di ogni risposta.
  * Sul desktop restano su disco, con la web app collegata stanno sul tuo server (project-sync), sul web ospite nel browser.
  */
+import { lang } from './locale.ts';
 import { m } from 'framer-motion';
 import { leave } from './leave';
 import { SHEET, VEIL } from './motion';
@@ -35,7 +36,7 @@ async function readProjectFiles(files: File[], current: ProjectFile[]): Promise<
   return { accepted, errors };
 }
 
-const relative = new Intl.RelativeTimeFormat('it', { numeric: 'auto' });
+const relative = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
 function updatedLabel(at: number) {
   const days = Math.round((at - Date.now()) / 86_400_000);
   if (days > -1) return 'Aggiornato oggi';
@@ -129,7 +130,7 @@ export function ProjectSheet({ projectId, onClose, notify }: { projectId: string
         <label htmlFor="project-instructions">Istruzioni</label>
         <textarea id="project-instructions" className="field project-instructions" rows={5} maxLength={PROJECT_LIMITS.instructions} value={project.instructions}
           placeholder="Come deve rispondere NexusNXS in questo progetto: ruolo, tono, formato, cosa evitare…" onChange={(event) => patch({ instructions: event.target.value })} />
-        <small className="muted counter">{project.instructions.length.toLocaleString('it-IT')} / {PROJECT_LIMITS.instructions.toLocaleString('it-IT')}</small>
+        <small className="muted counter">{project.instructions.length.toLocaleString(lang)} / {PROJECT_LIMITS.instructions.toLocaleString(lang)}</small>
         <div className="project-files-head">
           <span>File del progetto</span>
           <small className="muted">{Math.round((used / PROJECT_LIMITS.totalChars) * 100)}% dello spazio</small>

@@ -3,6 +3,7 @@
  * @description Scheda dell'immagine generata: anteprima cosmica con tempo trascorso durante la creazione, poi
  * l'immagine con zoom a schermo intero, download, variante e prompt effettivo.
  */
+import { lang } from './locale.ts';
 import { AnimatePresence, m } from 'framer-motion';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
@@ -150,7 +151,7 @@ export function GeneratedImage({ notice, onVariant, onRetry, onEdit, onUpscale, 
       {notice.kind === 'edit' && (onIntensity || notice.alternatives?.length) ? <IntensityPicker notice={notice} onIntensity={onIntensity} /> : null}
       <figcaption>
         <span className="gen-meta"><Icon name={notice.kind === 'upscale' ? 'maximize' : notice.kind === 'edit' ? 'pencil' : 'image'} size={15} />
-          {natural ?? notice.size.replace('x', ' × ')}{notice.seconds ? ` · ${notice.seconds.toLocaleString('it-IT', { maximumFractionDigits: 1 })} s` : ''}</span>
+          {natural ?? notice.size.replace('x', ' × ')}{notice.seconds ? ` · ${notice.seconds.toLocaleString(lang, { maximumFractionDigits: 1 })} s` : ''}</span>
         <span className="gen-actions">
           {comparable && <button type="button" className={`icon-button${comparing ? ' active' : ''}`} aria-label="Confronta prima e dopo" aria-pressed={comparing} data-tip="Prima/dopo"
             onClick={() => setComparing((value) => !value)}><Icon name="eye" size={17} /></button>}

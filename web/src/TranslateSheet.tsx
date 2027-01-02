@@ -3,6 +3,7 @@
  * @description Traduci un documento: scegli il file e la lingua, torna lo stesso documento con le parole cambiate. Il file
  * si legge e si ricompone qui; al motore arrivano solo i suoi brani.
  */
+import { say } from './locale.ts';
 import { m } from 'framer-motion';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import './translate-sheet.css';
@@ -93,7 +94,7 @@ export function TranslateSheet({ initial, onClose }: { initial: File | null; onC
       setResult({ url, name, left });
       download(url, name);
     } catch (cause) {
-      if (!controller.signal.aborted) setError(String((cause as Error)?.message || 'Traduzione non riuscita.'));
+      if (!controller.signal.aborted) setError(say(String((cause as Error)?.message || 'Traduzione non riuscita.')));
     } finally { if (work.current === controller) { work.current = null; setProgress(null); } }
   };
 

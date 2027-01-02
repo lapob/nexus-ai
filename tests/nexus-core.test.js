@@ -113,7 +113,7 @@ test('il motore usa il modulo condiviso: stati, reazione e istante QA in WebGPU 
   const read = (name) => fs.readFileSync(path.join(__dirname, '../web/src', name), 'utf8');
   const render = read('core-render.ts');
   assert.match(render, /export const ENERGY = CORE_ENERGY;/);
-  assert.match(render, /pulse:vec4f\};/);
+  assert.match(render, /pulse:vec4f,birth:vec4f\};/);
   assert.match(render, /let wv=u\.pulse\.y\*exp\(-pr\*pr\*36\.\);/);
   assert.match(render, /pulseLift\(Math\.hypot\(p\.x, p\.y, p\.z\) \* RADIUS, react\.front, react\.amp\)/);
   assert.match(render, /corePulse\(\(clock - pulse\.at\) \/ 1000, pulse\.strength\)/);

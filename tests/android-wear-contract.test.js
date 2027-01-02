@@ -154,9 +154,9 @@ test('orologio: Indietro risale di un gradino e non esce mai da Control; una dom
 
 test('orologio: menu nello stesso ordine delle pagine, aperto anche con la pressione lunga', () => {
   const pages = watchFile('WatchPages.java'), menu = watchFile('WatchMenu.java'), scene = watchFile('WatchScene.java');
-  assert.match(pages, /PC = 0, APPS = 1, CORE = 2, AUDIO = 3, COUNT = 4;/);
+  assert.match(pages, /PC = 0, APPS = 1, CORE = 2, AUDIO = 3, SYSTEM = 4, COUNT = 5;/);
   const names = [...menu.slice(menu.indexOf('PAGES'), menu.indexOf('};')).matchAll(/\{ "([^"]+)", "/g)].map(match => match[1]);
-  assert.deepEqual(names, ['Panoramica', 'App', 'Nucleo', 'Audio'], 'lo stesso ordine del telefono');
+  assert.deepEqual(names, ['Panoramica', 'App', 'Nucleo', 'Audio', 'Sistema'], 'lo stesso ordine del telefono');
   assert.match(scene, /-dx > slop[^;]*begin\(PAGING\); sideways = across = true;/, 'l’elenco delle app non fa da tappo');
   // Tenere premuto su «Spegni» apre il menu e, alzando il dito, non spegne nulla.
   assert.match(scene, /default: return gesture == HELD;/);

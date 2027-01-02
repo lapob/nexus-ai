@@ -5,11 +5,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
+import translations from './web/i18n/plugin.mjs';
 
 export default defineConfig({
   root: resolve(__dirname, 'web'),
   base: './',
-  plugins: [react()],
+  plugins: [translations(), react()],
   // App desktop: le Impostazioni includono le sezioni del ponte IPC (modelli, memoria, telefono, sistema).
   define: { __DESKTOP_UI__: 'true' },
   // Worker del nucleo (web/src/core-worker.ts): un file a sé in assets/, caricato da nexus://app.

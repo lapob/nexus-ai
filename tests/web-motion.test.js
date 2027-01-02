@@ -66,7 +66,7 @@ test('il nucleo non è chiuso in un box: canvas ampio e particelle che sfumano a
   assert.match(core, /smoothstep\(\.62,\.97,length\(/);
   assert.match(core, /ed=min\(c-u\.clip\.xy,u\.clip\.zw-c\)\/u\.feather\.xy/);
   assert.match(core, /smooth\(0\.62, 0\.97, Math\.hypot\(/);
-  assert.match(core, /size: 96, usage/);
+  assert.match(core, /size: 112, usage/);
 });
 
 test('un cambio di stato accelera il nucleo senza farlo saltare', () => {

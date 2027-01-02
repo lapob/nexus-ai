@@ -3,6 +3,7 @@
  * @description Che cosa contiene davvero la cella di una tabella e quanto fanno i suoi conti: in chat si legge il risultato, nel
  * foglio Excel restano numero e formula.
  */
+import { lang } from './locale.ts';
 
 /** Il testo di una cella, senza i segni della chat. */
 export const plain = (text: string) => text.replace(/<br\s*\/?>/gi, '\n').replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1').replace(/\*\*|__|`/g, '').replace(/^\*([^*]+)\*$/, '$1').trim();
@@ -104,7 +105,7 @@ export function readableRows(rows: string[][]): string[][] {
     const value = solved[line][column];
     if (value === null || value === undefined) return cell;
     const kind = rows.map((other) => readCell(other[column] ?? '').kind).find((found) => found === 'money' || found === 'percent' || found === 'number') ?? 'number';
-    const text = kind === 'percent' ? value.toLocaleString('it-IT', { style: 'percent', maximumFractionDigits: 2 }) : kind === 'money' ? `${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' as never })} €` : value.toLocaleString('it-IT', { maximumFractionDigits: 4 });
+    const text = kind === 'percent' ? value.toLocaleString(lang, { style: 'percent', maximumFractionDigits: 2 }) : kind === 'money' ? `${value.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' as never })} €` : value.toLocaleString(lang, { maximumFractionDigits: 4 });
     return cell.includes('**') ? `**${text}**` : text;
   }));
 }

@@ -7,11 +7,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
+import translations from './i18n/plugin.mjs';
 
 export default defineConfig({
   root: resolve(__dirname),
   base: '/',
-  plugins: [react()],
+  plugins: [translations(), react()],
   // Web app pubblica: le sezioni desktop delle Impostazioni (ponte IPC) non esistono, il loro chunk non viene emesso.
   define: { __DESKTOP_UI__: 'false' },
   // Worker del nucleo (core-worker.ts): file a sé in /assets (CSP worker-src 'self'); se non si carica,

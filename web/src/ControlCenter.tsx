@@ -3,6 +3,7 @@
  * @description Sezioni del desktop dentro Impostazioni: modelli e motore, profilo, voce, telefono (associazione QR),
  * memoria, cartella di lavoro, sistema e backup cifrato. Usa soltanto il ponte IPC del preload.
  */
+import { lang } from './locale.ts';
 import QRCode from 'qrcode';
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from './Icon';
@@ -19,7 +20,7 @@ export type DesktopSectionId = 'models' | 'profile' | 'phone' | 'memory' | 'work
 
 const bridge = () => desktopBridge as Record<string, (...args: Any[]) => Promise<Any>>;
 const formatBytes = (bytes: number) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
-const formatDate = (time: number) => time ? new Date(time).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const formatDate = (time: number) => time ? new Date(time).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const message = (error: unknown, fallback: string) => String((error as Error)?.message || fallback).slice(0, 220);
 
 // #endregion
@@ -188,7 +189,7 @@ function Phone({ notify }: { notify: (text: string) => void }) {
         <div className="pairing">
           {qr ? <img src={qr} alt="QR per associare il telefono a NexusNXS" width="220" height="220" /> : null}
           <span className="code" aria-label={`Codice ${pairing.code.split('').join(' ')}`}>{pairing.code}</span>
-          <small>Scade alle {new Date(pairing.expiresAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</small>
+          <small>Scade alle {new Date(pairing.expiresAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</small>
         </div>
       )}
       <label>Dispositivi collegati</label>

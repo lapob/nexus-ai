@@ -41,9 +41,12 @@ function rawText(source, tag) {
   return String(source).replace(new RegExp(`</(${tag})`, 'gi'), '<\\/$1').replace(/<!--/g, '<\\!--');
 }
 
-/** Moduli che l'ingresso importa subito, a ogni profondità: gli import() su richiesta restano fuori. */
+/** Moduli dell'avvio, a ogni profondità: l'app (`start`, che l'ingresso apre appena sa la lingua) e ciò che importa subito. */
 function startupModules(entry, readAsset, found = new Set()) {
-  for (const [, name] of readAsset(entry).matchAll(/(?:^|[;}])(?:import|export)[^"'();]*["']\.\/([A-Za-z0-9._-]+\.js)["']/g)) {
+  const source = readAsset(entry);
+  const now = source.matchAll(/(?:^|[;}])(?:import|export)[^"'();]*["']\.\/([A-Za-z0-9._-]+\.js)["']/g);
+  const app = source.matchAll(/import\(\s*["'`]\.\/(start-[A-Za-z0-9._-]+\.js)["'`]\s*\)/g);
+  for (const [, name] of [...now, ...app]) {
     const file = `assets/${name}`;
     if (found.has(file)) continue;
     found.add(file);
@@ -71,9 +74,11 @@ function inlineWebApp(indexHtml, readAsset) {
     })
     .replace(/<script type="module"[^>]*src="\/(assets\/[A-Za-z0-9._-]+\.js)"[^>]*><\/script>/g, (_, file) => {
       scripts += 1;
-      return [file, ...startupModules(file, readAsset)].map((name) => `<script type="module" src="/${name}"></script>`).join('');
+      // Si scaricano insieme alla pagina ma si eseguono solo quando l'ingresso li chiama: prima serve la lingua.
+      const ahead = [...startupModules(file, readAsset)].filter((name) => name !== file).map((name) => `<link rel="modulepreload" href="/${name}">`).join('');
+      return `${ahead}<script type="module" src="/${file}"></script>`;
     });
-  const stray = html.replace(/<script type="module" src="\/assets\/[A-Za-z0-9._-]+\.js"><\/script>/g, '');
+  const stray = html.replace(/<script type="module" src="\/assets\/[A-Za-z0-9._-]+\.js"><\/script>|<link rel="modulepreload" href="\/assets\/[A-Za-z0-9._-]+\.js">/g, '');
   if (scripts !== 1 || styles !== 1 || /\s(?:src|href)="\/assets\/[^"]+\.(?:js|css)"/.test(stray)) throw new Error('Build web non servibile: attesi un modulo d\'ingresso e un CSS.');
   return html;
 }
@@ -85,9 +90,9 @@ function loadPublicWebApp(root = WEB_ROOT) {
   return inlineWebApp(fs.readFileSync(index, 'utf8'), (file) => fs.readFileSync(path.join(root, file), 'utf8'));
 }
 
-/** Aggiunge il nonce a ogni <script> e <style>, con o senza attributi. */
+/** Aggiunge il nonce a ogni <script>, <style> e <link>, con o senza attributi. */
 function withNonce(html, nonce) {
-  return html.replace(/<(script|style)(?=[\s>])/g, `<$1 nonce="${nonce}"`);
+  return html.replace(/<(script|style|link)(?=[\s>])/g, `<$1 nonce="${nonce}"`);
 }
 
 // #endregion

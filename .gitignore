@@ -9,7 +9,7 @@ release*/
 artifacts/
 .artifacts/
 qa-artifacts/*
-# Baseline visive approvate (docs/VISUAL-REGRESSION.md): unico contenuto versionato di qa-artifacts.
+# Baseline visive approvate: unico contenuto versionato di qa-artifacts.
 !qa-artifacts/visual-baselines/
 developer-artifacts/
 *.log

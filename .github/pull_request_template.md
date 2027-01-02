@@ -2,11 +2,9 @@
 
 ## Why
 
-## User and security impact
-
-## Verification
+## How it was checked
 
 - [ ] `npm run check`
 - [ ] `npm test`
-- [ ] Relevant experience or visual checks
-- [ ] No secrets, private data, models, binaries, or generated packages included
+- [ ] Looked at it on a small and a large screen, if visible
+- [ ] No secrets, personal data, models or generated packages

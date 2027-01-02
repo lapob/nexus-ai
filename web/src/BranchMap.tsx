@@ -3,6 +3,7 @@
  * @description Rami di una conversazione: le frecce sotto il messaggio che ha altre versioni e la mappa con tutti i
  * percorsi. Caricato a parte: chi non divide mai una chat non lo scarica.
  */
+import { lang } from './locale.ts';
 import { m } from 'framer-motion';
 import { useMemo, useState, type CSSProperties } from 'react';
 import './branch-map.css';
@@ -51,7 +52,7 @@ const ROW = 52;
 const LANE = 24;
 const x = (depth: number) => 18 + Math.min(depth, 6) * LANE;
 const y = (row: number) => row * ROW + ROW / 2;
-const when = (at: number) => new Date(at).toLocaleString('it-IT', new Date(at).toDateString() === new Date().toDateString() ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
+const when = (at: number) => new Date(at).toLocaleString(lang, new Date(at).toDateString() === new Date().toDateString() ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
 
 export function BranchMap({ onPick, onMerge, onRemove, onClose }: { onPick: (id: string) => void; onMerge: (seam: Seam) => void; onRemove: (id: string) => void; onClose: () => void }) {
   const conversations = useStore((state) => state.conversations);

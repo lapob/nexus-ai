@@ -4,6 +4,7 @@
  * tolleranza a errori e varianti; anche per significato con il modello di embedding locale, sul PC o sul server). Senza testo mostra
  * le recenti; frecce e Invio da tastiera; un filtro Tutte/Chat/Codice. Arriva su richiesta: non pesa all'avvio.
  */
+import { lang } from './locale.ts';
 import { m } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icon';
@@ -22,7 +23,7 @@ function when(time: number) {
   if (days <= 0) return 'Oggi';
   if (days === 1) return 'Ieri';
   if (days < 7) return `${days} giorni fa`;
-  return new Date(time).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+  return new Date(time).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
 }
 
 function Marked({ text, query }: { text: string; query: string }) {

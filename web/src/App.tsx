@@ -2,6 +2,7 @@
  * @module web/App
  * @description Shell della nuova web app NexusNXS AI: conversazioni locali, streaming con fasi, nucleo WebGPU, palette comandi e preferenze.
  */
+import { lang, say } from './locale.ts';
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
 import { MENU, MESSAGE, SPRING, loadMotionFeatures } from './motion';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -165,7 +166,7 @@ function projectRef(conversationId: string) {
   };
 }
 
-const timeLabel = (at: number) => new Date(at).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const timeLabel = (at: number) => new Date(at).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 
 /** Esportazioni caricate a parte: il modulo d'ingresso resta leggero. */
@@ -462,7 +463,7 @@ export function App() {
     previousCoreState.current = coreState;
   }, [coreState]);
 
-  const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(''), 4_000); }, []);
+  const notify = useCallback((message: string) => { setToast(say(message)); window.setTimeout(() => setToast(''), 4_000); }, []);
 
   const stopSpeaking = useCallback(() => {
     player.current?.abort.abort();
@@ -547,7 +548,7 @@ export function App() {
       patch((message) => ({ ...message, image: { ...message.image!, status: 'done', seconds, ...(result.prompt !== request.prompt ? { refined: result.prompt } : {}) } }));
     } catch (error) {
       const aborted = abort.signal.aborted;
-      const reason = aborted ? 'Immagine annullata.' : String((error as Error)?.message || 'Generazione immagine non riuscita.');
+      const reason = aborted ? 'Immagine annullata.' : say(String((error as Error)?.message || 'Generazione immagine non riuscita.'));
       patch((message) => ({ ...message, content: reason, image: { ...message.image!, status: 'error' } }));
       if (!aborted) notify(reason);
     } finally {
@@ -630,9 +631,9 @@ export function App() {
             pace.show(withoutOrders(buffered));
             if (getState().phase) setState((state) => ({ ...state, phase: '' }), { durable: false });
           } else if (event.type === 'phase') {
-            setState((state) => ({ ...state, phase: event.label }), { durable: false });
+            setState((state) => ({ ...state, phase: say(event.label) }), { durable: false });
             // Restano nella traccia solo i passaggi veri (strumenti, verifiche): attese e code si leggono e passano.
-            if (event.step) { if (thought) thinkTo(thought); patch((message) => ({ ...message, trail: growTrail(message.trail, { type: 'step', label: event.label }) })); }
+            if (event.step) { if (thought) thinkTo(thought); patch((message) => ({ ...message, trail: growTrail(message.trail, { type: 'step', label: say(event.label) }) })); }
           } else if (event.type === 'site-icon') keepSiteIcon(event.host, event.icon);
           else if (event.type === 'research') {
             setState((state) => (state.phase ? { ...state, phase: '' } : state), { durable: false });
@@ -659,14 +660,14 @@ export function App() {
             finalText = drawing || files.length ? withoutOrders(whole) : whole;
             patch((message) => ({ ...message, trail: settleTrail(message.trail), content: finalText, ...(files.length ? { files } : {}), ...(event.sources.length && !seam ? { sources: event.sources } : {}) }), true);
           }
-          else if (event.type === 'error') { pace.stop(); patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || event.error, error: !buffered, interrupted: Boolean(buffered) }), true); }
+          else if (event.type === 'error') { pace.stop(); patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || say(event.error), error: !buffered, interrupted: Boolean(buffered) }), true); }
         }
       });
     } catch (error) {
       pace.stop(); muse.stop();
       const aborted = abort.signal.aborted;
       // Senza fusione le parti scelte restano comunque una risposta, una dopo l'altra.
-      patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || (aborted ? 'Risposta interrotta.' : String((error as Error)?.message || 'Richiesta non riuscita.')), error: !buffered && !aborted, interrupted: aborted || Boolean(buffered) }), true);
+      patch((message) => seam ? { ...message, content: seam.text } : ({ ...message, content: buffered || (aborted ? 'Risposta interrotta.' : say(String((error as Error)?.message || 'Richiesta non riuscita.'))), error: !buffered && !aborted, interrupted: aborted || Boolean(buffered) }), true);
       if (!aborted && !seam) notify(String((error as Error)?.message || 'Richiesta non riuscita.'));
     } finally {
       controller.current = null;

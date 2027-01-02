@@ -2,6 +2,7 @@
  * @module web/src/steps
  * @description Traccia di ciò che è successo davvero prima della risposta: ricerche con i siti che arrivano, pensiero, passaggi.
  */
+import { lang } from './locale.ts';
 export interface TrailSite { title: string; url: string; read?: boolean }
 export type TrailItem =
   | { kind: 'step'; label: string }
@@ -55,11 +56,11 @@ export function growTrail(trail: TrailItem[] = [], event: TrailEvent, now = Date
 
 export const siteHost = (url: string) => { try { return new URL(url).hostname.replace(/^www\./u, ''); } catch { return ''; } };
 
-/** «12 secondi», «1 minuto e 5 secondi». */
+/** «12 secondi», «1 minuto e 5 secondi», come si dice in ogni lingua. */
 export function spokenTime(ms: number): string {
   const total = Math.max(1, Math.round(ms / 1000)), minutes = Math.floor(total / 60), seconds = total % 60;
-  const part = (value: number, one: string, many: string) => (value ? `${value} ${value === 1 ? one : many}` : '');
-  return [part(minutes, 'minuto', 'minuti'), part(seconds, 'secondo', 'secondi')].filter(Boolean).join(' e ');
+  const part = (value: number, unit: 'minute' | 'second') => (value ? new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'long' }).format(value) : '');
+  return new Intl.ListFormat(lang, { type: 'conjunction' }).format([part(minutes, 'minute'), part(seconds, 'second')].filter(Boolean));
 }
 
 /** Che cosa è successo, a cose fatte: «Ho letto 4 pagine e ragionato per 12 secondi». */
@@ -68,12 +69,12 @@ export function trailSummary(trail: TrailItem[]): string {
   const read = sites.filter((site) => site.read).length;
   const thought = trail.reduce((sum, item) => sum + (item.kind === 'thought' ? item.ms ?? 0 : 0), 0);
   const steps = trail.filter((item) => item.kind === 'step').length;
-  const parts = [
-    read ? `letto ${read === 1 ? 'una pagina' : `${read} pagine`}` : trail.some((item) => item.kind === 'search') ? 'cercato sul web' : '',
-    trail.some((item) => item.kind === 'thought') ? `ragionato per ${spokenTime(thought)}` : ''
-  ].filter(Boolean);
-  if (!parts.length) return steps === 1 ? '1 passaggio' : `${steps} passaggi`;
-  return `Ho ${parts.join(' e ')}`;
+  const time = trail.some((item) => item.kind === 'thought') ? spokenTime(thought) : '';
+  if (read === 1) return time ? `Ho letto una pagina e ragionato per ${time}` : 'Ho letto una pagina';
+  if (read) return time ? `Ho letto ${read} pagine e ragionato per ${time}` : `Ho letto ${read} pagine`;
+  if (trail.some((item) => item.kind === 'search')) return time ? `Ho cercato sul web e ragionato per ${time}` : 'Ho cercato sul web';
+  if (time) return `Ho ragionato per ${time}`;
+  return steps === 1 ? '1 passaggio' : `${steps} passaggi`;
 }
 
 /** Il pensiero arriva con segni di impaginazione: qui serve solo il testo. */

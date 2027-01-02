@@ -5,6 +5,7 @@
  * il testo è sempre esportato come testo (escape completo), con una CSP che blocca tutto il resto.
  */
 
+import { lang } from './locale.ts';
 import { readableMath } from './math-text.ts';
 
 type PageMessage = { role: string; content: string; error?: unknown; sources?: { title?: string; url?: string }[] };
@@ -143,7 +144,7 @@ function conversationTurns(messages: PageMessage[]) {
   return messages.filter((message) => message.content && !message.error).map((message) => {
     const user = message.role === 'user';
     const sources = (message.sources ?? []).filter((source) => source.url);
-    const list = sources.length ? `<div class="cited">Fonti<ol>${sources.map((source) => `<li>${escapeHtml(source.title || source.url || '')}${source.title ? `<br>${escapeHtml(source.url ?? '')}` : ''}</li>`).join('')}</ol></div>` : '';
+    const list = sources.length ? `<div class="cited">${'Fonti'}<ol>${sources.map((source) => `<li>${escapeHtml(source.title || source.url || '')}${source.title ? `<br>${escapeHtml(source.url ?? '')}` : ''}</li>`).join('')}</ol></div>` : '';
     return `<article class="${user ? 'user' : 'assistant'}"><div class="who">${user ? 'Tu' : 'NexusNXS'}</div>${renderText(message.content)}${list}</article>`;
   }).join('\n');
 }
@@ -151,10 +152,10 @@ function conversationTurns(messages: PageMessage[]) {
 /** Pagina completa e autonoma; nessuna risorsa esterna, nessuno script. */
 export function conversationPage(conversation: { title: string; messages: PageMessage[] }, exportedAt = new Date()) {
   const title = escapeHtml(conversation.title || 'Conversazione');
-  const when = escapeHtml(exportedAt.toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' }));
+  const when = escapeHtml(exportedAt.toLocaleString(lang, { dateStyle: 'long', timeStyle: 'short' }));
   const turns = conversationTurns(conversation.messages);
   return `<!DOCTYPE html>
-<html lang="it">
+<html lang="${lang}" dir="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -165,16 +166,15 @@ export function conversationPage(conversation: { title: string; messages: PageMe
 </head>
 <body>
 <main>
-<header><div class="core" aria-hidden="true"></div><div><h1>${title}</h1><div class="meta">Conversazione con NexusNXS · esportata il ${when}</div></div></header>
+<header><div class="core" aria-hidden="true"></div><div><h1>${title}</h1><div class="meta">${'Conversazione con NexusNXS'} · ${when}</div></div></header>
 ${turns}
-<footer>Pagina creata da NexusNXS sul tuo dispositivo. Nessun dato è stato inviato in rete.</footer>
 </main>
 </body>
 </html>
 `;
 }
 
-const fileName = (title: string) => title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'conversazione';
+const fileName = (title: string) => title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'NexusNXS';
 
 function download(content: string, type: string, name: string) {
   const url = URL.createObjectURL(new Blob([content], { type: `text/${type};charset=utf-8` }));
@@ -203,8 +203,8 @@ export function exportConversationMarkdown(conversation: { title: string; messag
 
 /** Contenuto del foglio: intestazione e turni. Lo stile da stampa sta in print.css, valido solo sulla carta. */
 export function conversationSheet(conversation: { title: string; messages: PageMessage[] }, exportedAt = new Date()) {
-  const when = escapeHtml(exportedAt.toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' }));
-  return `<header><i class="sheet-core"></i><div><h1>${escapeHtml(conversation.title || 'Conversazione')}</h1><p>Conversazione con NexusNXS, ${when}</p></div></header>${conversationTurns(conversation.messages)}`;
+  const when = escapeHtml(exportedAt.toLocaleString(lang, { dateStyle: 'long', timeStyle: 'short' }));
+  return `<header><i class="sheet-core"></i><div><h1>${escapeHtml(conversation.title || 'Conversazione')}</h1><p>${'Conversazione con NexusNXS'}, ${when}</p></div></header>${conversationTurns(conversation.messages)}`;
 }
 
 export type PdfOutcome = 'saved' | 'cancelled' | 'dialog' | 'unavailable';

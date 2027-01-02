@@ -16,7 +16,7 @@
     { "id": "V11", "chapter": "Cryptography", "evidence": ["src/security/release-integrity.js"], "tests": ["tests/encrypted-backup.test.js", "tests/safe-storage-secret.test.js", "tests/release-integrity.test.js"] },
     { "id": "V12", "chapter": "Secure Communication", "evidence": ["config/public-client.json"], "tests": ["tests/android-security-contract.test.js", "tests/nexus-service-provider.test.js"] },
     { "id": "V13", "chapter": "Configuration", "evidence": ["SECURITY.md", ".github/workflows/security.yml"], "tests": ["tests/app-lifecycle-security.test.js", "tests/config.test.js"] },
-    { "id": "V14", "chapter": "Data Protection", "evidence": ["docs/DATA_GOVERNANCE.md"], "tests": ["tests/encrypted-backup.test.js", "tests/logger.test.js"] },
+    { "id": "V14", "chapter": "Data Protection", "evidence": ["SECURITY.md"], "tests": ["tests/encrypted-backup.test.js", "tests/logger.test.js"] },
     { "id": "V15", "chapter": "Secure Coding and Architecture", "evidence": ["docs/ARCHITECTURE.md"], "tests": ["tests/security-boundaries.test.js"] },
     { "id": "V16", "chapter": "Security Logging and Error Handling", "evidence": ["src/security/security-event-store.js"], "tests": ["tests/security-event-store.test.js", "tests/logger.test.js"] }
   ],

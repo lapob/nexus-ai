@@ -3,6 +3,7 @@
  * @description File veri dalle risposte: le tabelle diventano un foglio Excel con numeri, date e formule, il testo un documento
  * Word. Li compone il browser dalle stesse parti già scritte in chat, senza librerie e senza chiedere altro al server.
  */
+import { lang } from './locale.ts';
 import type { Block } from './Markdown';
 import { plain, readableRows, readCell, solveTable, type Cell } from './table-math.ts';
 import { writeZip, type Archive } from './zip.ts';
@@ -128,7 +129,7 @@ async function wordFile(blocks: Block[]): Promise<Blob> {
     '_rels/.rels': relations([['rId1', 'officeDocument', 'word/document.xml']]),
     'word/_rels/document.xml.rels': relations([['rId1', 'styles', 'styles.xml'], ['rId2', 'numbering', 'numbering.xml'], ...links.map((url, index): [string, string, string, boolean] => [`link${index + 1}`, 'hyperlink', url, true])]),
     'word/document.xml': `<w:document xmlns:w="${OFFICE}/wordprocessingml/2006/main" xmlns:r="${OFFICE}/officeDocument/2006/relationships"><w:body>${parts}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1304" w:right="1247" w:bottom="1304" w:left="1247" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
-    'word/styles.xml': `<w:styles xmlns:w="${OFFICE}/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="it-IT"/></w:rPr></w:rPrDefault></w:docDefaults>${
+    'word/styles.xml': `<w:styles xmlns:w="${OFFICE}/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="${lang}"/></w:rPr></w:rPrDefault></w:docDefaults>${
       style('Normal', 'Normal', '<w:spacing w:after="140" w:line="276" w:lineRule="auto"/>', '')}${style('Title', 'Title', '<w:spacing w:after="240"/>', '<w:b/><w:sz w:val="40"/>')}${
       [32, 26, 24].map((size, index) => style(`Heading${index + 1}`, `heading ${index + 1}`, `<w:keepNext/><w:spacing w:before="280" w:after="100"/><w:outlineLvl w:val="${index}"/>`, `<w:b/><w:sz w:val="${size}"/>`)).join('')}${
       style('ListParagraph', 'List Paragraph', '<w:spacing w:after="60"/><w:contextualSpacing/>', '')}${style('Quote', 'Quote', '<w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="2BA6A6"/></w:pBdr><w:ind w:left="284"/>', '<w:color w:val="4A5A5A"/>')}${

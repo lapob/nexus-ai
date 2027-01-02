@@ -12,7 +12,7 @@ PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 Network use (AGPL section 13): if you run a modified version of NexusNXS as a
 service that users interact with over a network, you must offer those users the
 complete corresponding source of your modified version. The official web app
-links to its source from the "Codice sorgente" entry of its settings.
+links to its source from the "Source code" entry of its settings.
 
 Third-party components keep their own licenses: see THIRD_PARTY_NOTICES.md.
 AI model weights are not part of this repository and are governed by the

@@ -7,12 +7,12 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).
 ## Workflow
 
 1. Create a feature branch from the current default branch.
-2. Keep public guest, personal chat, and workstation-control boundaries separate.
+2. Keep what is public and what is private separate.
 3. Add or update tests for every behavioral change.
 4. Run `npm run check` and `npm test`.
-5. For experience changes, run `npm run verify:experience`.
-6. For visual changes, render and inspect the affected views with
-   `node scripts/visual-qa.js --views=<views>`.
+5. For visual changes, build the interface and run `npm run check:ui`.
+6. Interface texts stay in Italian in the source: add the English one to
+   `web/i18n/lang/en.json`. Fixes to any other language are welcome.
 7. Never commit generated packages, models, runtime binaries, logs, private
    documents, device state, secrets, or personal data.
 8. When you add, remove or upgrade a dependency that ships with the app, run
