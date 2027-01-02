@@ -173,9 +173,10 @@ final class StarBody {
             float come = 1f, seen = 1f, landed = 1f;
             if (look.born < 1f) {
                 // Sono le stelle del cielo: prima le più vicine, cadono girando tutte nello stesso verso, scrivono il marchio e da lì vanno al loro posto.
-                float own = (float) frac(index * .6180339887);
+                int odd = index % 239, even = index % 251;
+                float own = (float) frac(index * .6180339887 + odd * odd * .0437);
                 come = fall(clamp((look.born - .46f - .16f * seed) / .38f));
-                float skyX = look.skyLeft + (look.skyRight - look.skyLeft) * (float) frac(index * .7548776662 + own * .31), skyY = look.skyTop + (look.skyBottom - look.skyTop) * own;
+                float skyX = look.skyLeft + (look.skyRight - look.skyLeft) * (float) frac(index * .7548776662 + even * even * .0618034), skyY = look.skyTop + (look.skyBottom - look.skyTop) * own;
                 landed = fall(clamp((look.born - .13f * Math.min(1f, (float) Math.sqrt(skyX * skyX + skyY * skyY) / deepest) - .03f * seed) / .32f));
                 float size = radius * MARK, fromX = skyX + (markX(index) * size - skyX) * landed, fromY = skyY + (markY(index) * size - skyY) * landed;
                 fromX += (gx - fromX) * come;

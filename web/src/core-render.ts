@@ -73,7 +73,7 @@ let cs=array<vec2f,4>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(-1.,1.),vec2f(1.,1.));
 let cn=cs[vertex];
 let ow=fract(i*.6180339887+f32(k)*.37);
 let asp=vec2f(u.aspect,1.);
-let sk=mix(u.clip.xy,u.clip.zw,vec2f(fract(i*.7548776662+ow*.31),ow))*asp;
+let sk=mix(u.clip.xy,u.clip.zw,vec2f(fract(sin(i*12.9898)*4375.85),ow))*asp;
 let tb=clamp((u.birth.x-.3*min(1.,length(sk)*.7)-.06*e1)/.64,0.,1.);
 let lb=1.-(1.-tb*tb)*(1.-tb*tb);
 let an=2.1*lb*(1.-lb);
@@ -194,7 +194,7 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
         const depth = (1 + 0.09 * wv) / (2.2 - p.z * RADIUS);
         // Nascita: la stessa caduta dello shader.
         const own = (grain + star.seed * 0.618) % 1;
-        const fromX = ((left + (right - left) * ((star.seed + own * 0.31) % 1)) * width) / 2, fromY = (-(bottom + (top - bottom) * own) * height) / 2;
+        const fromX = ((left + (right - left) * ((star.seed * 4375.85) % 1)) * width) / 2, fromY = (-(bottom + (top - bottom) * own) * height) / 2;
         const fell = Math.min(1, Math.max(0, (birth - 0.3 * Math.min(1, Math.hypot(fromX, fromY) / half * 0.7) - 0.06 * grain) / 0.64)) ** 2;
         const landed = 1 - (1 - fell) ** 2, turn = 2.1 * landed * (1 - landed), cos = Math.cos(turn), sin = Math.sin(turn);
         const mx = fromX + (p.x * radius * depth - fromX) * landed, my = fromY + (p.y * radius * depth - fromY) * landed;
