@@ -237,3 +237,6 @@ body.menu-open .nexus-connectivity { visibility: hidden; pointer-events: none; }
   ::-webkit-scrollbar-thumb:hover { background: #8edbd5; }
   ::-webkit-scrollbar-button { display: none; }
 }
+
+/* Da destra a sinistra, «avanti» è a sinistra. */
+[dir="rtl"] :is(.lucide-arrow-right, .lucide-arrow-up-right) { scale: -1 1; }

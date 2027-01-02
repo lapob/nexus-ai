@@ -30,7 +30,7 @@ const routeChecks = [
   ["/robots.txt", 200, /Sitemap:/],
   ["/sitemap.xml", 200, /<urlset/],
   ["/novita/feed.xml", 200, /<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/],
-  ["/percorso-che-non-esiste", 404, /NEXUSNXS · 404/],
+  ["/percorso-che-non-esiste", 404, /data-nexus-state="not-found"/],
 ];
 
 for (const [pathname, status, expected] of routeChecks) {
