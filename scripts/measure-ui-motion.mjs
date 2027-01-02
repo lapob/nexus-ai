@@ -3,9 +3,9 @@
  * @description Misura la fluidità reale della web app (web-dist) in Chrome con WebGPU: intervalli tra fotogrammi
  * (p50/p95/p99/max, quota oltre 1,5 e 2 intervalli di vsync), long task e long animation frame, durante il respiro
  * del nucleo, il cambio conversazione (View Transitions), fogli e palette e una risposta in streaming simulata.
- * Con `--slow` (o `--slow=8`) simula un telefono debole: processore rallentato di 6 volte, 4 core, schermo 390×844 a 2x.
- * Con `--office` simula un computer d'ufficio: processore rallentato di 4 volte e nessuna scheda grafica, schermo 1920×1080.
- * `--dist=cartella` misura un'altra build, `--only=testo` un solo scenario. Nessuna richiesta esce dalla macchina. Uso: npm run build:web && node scripts/measure-ui-motion.mjs
+ * Le stesse prove girano su una scala di dispositivi, dal più lento al più veloce: cambiano processore, scheda grafica e schermo.
+ * `--device=1` (o `1,3`) sceglie i gradini, `--dist=cartella` un'altra build, `--only=testo` una sola prova.
+ * Nessuna richiesta esce dalla macchina. Uso: npm run build:web && node scripts/measure-ui-motion.mjs
  * Risultato: qa-artifacts/ui-motion-frames.json
  */
 import fs from 'node:fs';
@@ -19,8 +19,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const option = (name) => process.argv.find((value) => value === `--${name}` || value.startsWith(`--${name}=`));
 const dist = path.resolve(root, option('dist')?.split('=')[1] || 'web-dist');
 const only = option('only')?.split('=')[1];
-const slowdown = option('slow') ? Number(option('slow').split('=')[1]) || 6 : 0;
-const office = Boolean(option('office'));
+/** La scala: `cpu` è quante volte il processore è rallentato, `gpu` se c'è una scheda grafica utilizzabile. */
+const DEVICES = [
+  { name: '1 telefono lento', cpu: 6, cores: 4, gpu: false, width: 360, height: 740, scale: 2, touch: true },
+  { name: '2 telefono medio', cpu: 4, cores: 8, gpu: true, width: 390, height: 844, scale: 2, touch: true },
+  { name: '3 computer lento', cpu: 4, cores: 4, gpu: false, width: 1366, height: 768, scale: 1, touch: false },
+  { name: '4 computer medio', cpu: 2, cores: 8, gpu: true, width: 1920, height: 1080, scale: 1, touch: false },
+  { name: '5 computer veloce', cpu: 1, cores: 16, gpu: true, width: 2560, height: 1440, scale: 1, touch: false },
+];
+const wanted = option('device')?.split('=')[1]?.split(',');
+const devices = wanted ? DEVICES.filter((device) => wanted.includes(device.name[0])) : DEVICES;
 const resolveModule = (relative) => [path.join(root, 'node_modules'), path.join(root, '..', '.SITE', 'node_modules'), path.join(root, '..', '..', '.SITE', 'node_modules')]
   .map((base) => path.join(base, relative)).find((candidate) => fs.existsSync(candidate));
 const playwrightPath = resolveModule('playwright/index.mjs');
@@ -109,26 +117,19 @@ function summarize(name, { frames, longTasks, loaf }, vsync) {
   };
 }
 
-const browser = await chromium.launch({ headless: true, channel: 'chrome', args: office ? ['--disable-gpu', '--disable-features=WebGPU'] : ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] });
+let browser;
+let device;
 const results = [];
-async function measure(name, { viewport = { width: 1440, height: 900 }, state = null, settle = 4500, run }) {
+async function measure(name, { state = null, settle = 4500, run }) {
   if (only && !name.includes(only)) return;
-  if (slowdown) viewport = { width: 390, height: 844 };
-  if (office) viewport = { width: 1920, height: 1080 };
-  const context = await browser.newContext({ viewport, locale: 'it-IT', deviceScaleFactor: slowdown ? 2 : 1, hasTouch: slowdown > 0 });
+  const viewport = { width: device.width, height: device.height };
+  const context = await browser.newContext({ viewport, locale: 'it-IT', deviceScaleFactor: device.scale, hasTouch: device.touch });
   await context.addInitScript(installRecorder);
   if (state) await context.addInitScript((value) => localStorage.setItem('nxs.next.state.v1', value), JSON.stringify(state));
   const page = await context.newPage();
-  if (slowdown) {
-    const session = await context.newCDPSession(page);
-    await session.send('Emulation.setHardwareConcurrencyOverride', { hardwareConcurrency: 4 });
-    await session.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
-  }
-  if (office) {
-    const session = await context.newCDPSession(page);
-    await session.send('Emulation.setHardwareConcurrencyOverride', { hardwareConcurrency: 8 });
-    await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  }
+  const session = await context.newCDPSession(page);
+  await session.send('Emulation.setHardwareConcurrencyOverride', { hardwareConcurrency: device.cores });
+  await session.send('Emulation.setCPUThrottlingRate', { rate: device.cpu });
   await page.goto(base);
   await page.waitForSelector('.composer, .live-panel');
   await page.waitForTimeout(settle); // avvio, chunk pigri e rampa del respiro (~4 s)
@@ -146,45 +147,32 @@ async function measure(name, { viewport = { width: 1440, height: 900 }, state = 
   const round = (value) => Math.round(value * 10) / 10;
   const backend = await page.evaluate(() => document.querySelector('.core canvas, canvas')?.dataset.backend || 'nessuno');
   const thread = await page.evaluate(() => document.querySelector('canvas.core')?.dataset.thread || '?');
-  results.push({ ...summarize(name, raw, vsync), leapPx: raw.leap, backend, thread, viewport: `${viewport.width}×${viewport.height}`,
+  results.push({ device: device.name, ...summarize(name, raw, vsync), leapPx: raw.leap, backend, thread, viewport: `${viewport.width}×${viewport.height}`,
     coreFrames: core.length, coreP99: round(core[Math.min(core.length - 1, Math.floor(0.99 * core.length))] || 0), coreMax: round(core.at(-1) || 0), coreOver2Vsync: core.filter((v) => v > vsync * 2).length });
   await context.close();
 }
 
-if (office) {
-  await measure('ufficio: primi secondi dopo l’apertura (6 s)', { settle: 300, run: (page) => page.waitForTimeout(6_000) });
-  await measure('ufficio: a riposo (5 s)', { settle: 12_000, run: (page) => page.waitForTimeout(5_000) });
-  await measure('ufficio: scrivere', { settle: 12_000, run: (page) => page.locator('textarea[aria-label="Messaggio"]').pressSequentially('Spiegami con parole semplici come funziona il respiro', { delay: 60 }) });
-  await measure('ufficio: menu del profilo ×5', { settle: 12_000, state: seeded, run: async (page) => { for (let i = 0; i < 5; i += 1) { await page.click('.profile-button'); await page.waitForTimeout(350); await page.mouse.click(900, 400); await page.waitForTimeout(350); } } });
-} else if (slowdown) {
-  await measure('telefono lento: nucleo a riposo (5 s)', { run: (page) => page.waitForTimeout(5_000) });
-  await measure('telefono lento: barra laterale ×4', { state: seeded, run: async (page) => {
-    for (let i = 0; i < 4; i += 1) { await page.click('.sidebar-toggle'); await page.waitForTimeout(600); await page.mouse.click(380, 500); await page.waitForTimeout(600); }
+for (device of devices) {
+  browser = await chromium.launch({ headless: true, channel: 'chrome', args: device.gpu ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] : ['--disable-gpu', '--disable-features=WebGPU'] });
+  const phone = device.width < 840;
+  await measure('apertura', { settle: 300, run: (page) => page.waitForTimeout(3_500) });
+  await measure('menu', { state: seeded, run: async (page) => {
+    for (let i = 0; i < 4; i += 1) {
+      await page.click(phone ? '.sidebar-toggle' : '.profile-button'); await page.waitForTimeout(500);
+      await page.mouse.click(device.width - 10, device.height / 2); await page.waitForTimeout(450);
+    }
   } });
-  await measure('telefono lento: scorrimento della chat', { state: seeded, run: async (page) => {
-    await page.mouse.move(195, 400);
+  await measure('scorrimento', { state: seeded, run: async (page) => {
+    await page.mouse.move(device.width * .6, device.height / 2);
     for (let i = 0; i < 40; i += 1) { await page.mouse.wheel(0, i < 20 ? -120 : 120); await page.waitForTimeout(50); }
   } });
-} else {
-await measure('nucleo a riposo, respiro completo (14 s)', { run: (page) => page.waitForTimeout(14_000) });
-await measure('nucleo su telefono 390×844 (8 s)', { viewport: { width: 390, height: 844 }, run: (page) => page.waitForTimeout(8_000) });
-await measure('cambio conversazione ×8', { state: seeded, run: async (page) => {
-  for (let i = 0; i < 8; i += 1) { await page.click(`.conversation > button:has-text("${i % 2 ? 'Misura A' : 'Misura B'}")`); await page.waitForTimeout(700); }
-} });
-await measure('fogli e palette ×5 (apri/chiudi)', { state: seeded, run: async (page) => {
-  for (let i = 0; i < 5; i += 1) {
-    await page.keyboard.press('Control+k'); await page.waitForTimeout(450); await page.keyboard.press('Escape'); await page.waitForTimeout(350);
-    await page.keyboard.press('Control+/'); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-  }
-} });
+  await measure('risposta', { run: async (page) => {
+    await page.fill('textarea[aria-label="Messaggio"]', 'Spiegami il respiro del nucleo');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(6_500);
+  } });
+  await browser.close();
 }
-await measure('invio e risposta in streaming (~6 s)', { run: async (page) => {
-  await page.fill('textarea[aria-label="Messaggio"]', 'Spiegami il respiro del nucleo');
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(7_000);
-} });
-
-await browser.close();
 server.close();
 
 // #endregion
@@ -193,8 +181,8 @@ server.close();
 
 const report = { measuredAt: new Date().toISOString(), engine: 'Chrome (Playwright, headless, WebGPU)', note: 'Intervalli rAF del thread principale; headless non misura il compositor del sistema operativo.', results };
 fs.mkdirSync(path.join(root, 'qa-artifacts'), { recursive: true });
-fs.writeFileSync(path.join(root, 'qa-artifacts', office ? 'ui-motion-frames-office.json' : slowdown ? 'ui-motion-frames-slow.json' : 'ui-motion-frames.json'), `${JSON.stringify(report, null, 2)}\n`);
-console.table(results.map(({ scenario, backend, thread, p95, p99, max, over2Vsync, leapPx, longTasks, coreFrames, coreP99, coreMax, coreOver2Vsync }) =>
-  ({ scenario, backend, thread, 'pagina p95': p95, 'pagina p99': p99, 'pagina max': max, 'pagina >2v': over2Vsync, 'salto px': leapPx, longTasks, 'nucleo fotogrammi': coreFrames, 'nucleo p99': coreP99, 'nucleo max': coreMax, 'nucleo >2v': coreOver2Vsync })));
+fs.writeFileSync(path.join(root, 'qa-artifacts', 'ui-motion-frames.json'), `${JSON.stringify(report, null, 2)}\n`);
+console.table(results.map(({ device, scenario, vsyncMs, backend, p95, p99, max, over2Vsync, leapPx, longTasks, coreFrames, coreP99, coreMax, coreOver2Vsync }) =>
+  ({ device, scenario, backend, vsync: vsyncMs, 'pagina p95': p95, 'pagina p99': p99, 'pagina max': max, 'pagina >2v': over2Vsync, 'salto px': leapPx, longTasks, 'nucleo fotogrammi': coreFrames, 'nucleo p99': coreP99, 'nucleo max': coreMax, 'nucleo >2v': coreOver2Vsync })));
 
 // #endregion

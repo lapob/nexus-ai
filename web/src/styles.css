@@ -141,7 +141,7 @@
   @media (max-width: 839px) {
     .app, .app[data-collapsed='true'] { grid-template-columns: minmax(0, 1fr); }
     .only-wide, .icon-button.only-wide { display: none; }
-    .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; width: min(344px, 90vw); translate: calc(-102% * var(--way)) 0; transition: translate var(--dur-spring) var(--glide); }
+    .sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; width: min(344px, 90vw); translate: calc(-102% * var(--way)) 0; will-change: translate; transition: translate var(--dur-spring) var(--glide); }
     .app[data-sidebar='open'] .sidebar { translate: 0 0; }
     /* Il velo se ne va insieme alla barra, invece di sparire di colpo. */
     .scrim { position: fixed; inset: 0; background: color-mix(in oklab, var(--ink) 55%, transparent); z-index: 20; opacity: 0; transition: opacity var(--dur-swap) var(--ease-standard), display var(--dur-swap) allow-discrete; }
@@ -1421,20 +1421,11 @@
   .app[data-workspace='code'] .core-layer.ambient { opacity: .4; }
   /* Pagina Progetti: il nucleo resta sullo sfondo, appena acceso, senza coprire le schede. */
   .app[data-projects='true'] .core-layer.ambient { opacity: .22; }
-  /* Telefono: il pannello entra da sinistra e la conversazione arretra appena, in profondità (come un foglio),
-     con la stessa curva del pannello; l'icona del pannello si accende mentre è aperto. */
+  /* Telefono: il pannello scivola sopra la conversazione, che resta ferma sotto il velo: nulla da ridisegnare, nessuno scatto. */
   @media (max-width: 839px) {
-    .stage { transition: translate var(--dur-spring) var(--glide), scale var(--dur-spring) var(--glide), opacity var(--dur-enter) var(--ease-emphasized); transform-origin: 100% 50%; }
-    /* La scena arretra senza mai uscire dallo schermo: sul telefono un contenuto più largo della finestra
-       allarga la pagina (sembra rimpicciolita) e sposta anche i fogli aperti sopra (impostazioni). */
     .app { overflow: clip; }
-    .app[data-sidebar='open'] .stage { translate: calc(14px * var(--way)) 0; scale: .955; opacity: .55; }
     .sidebar-toggle .icon { transition: scale var(--dur-spring) var(--glide); }
     .sidebar-toggle:active .icon { scale: .86; }
-  }
-  @media (max-width: 839px) and (prefers-reduced-motion: reduce) {
-    .stage { transition: none; }
-    .app[data-sidebar='open'] .stage { translate: none; scale: none; }
   }
 
   @media (prefers-reduced-motion: reduce) {
