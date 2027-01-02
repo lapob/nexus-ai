@@ -27,7 +27,7 @@ test('server in preparazione o autoriparazione: attesa fino a 15 minuti, poi tor
 });
 
 test('riaccende il collegamento con il desktop se è fermo e qualcuno è entrato in Windows', () => {
-  assert.match(watchdog, /\$bridge\.State -eq 'Ready' -and @\(Get-Process explorer/);
+  assert.match(watchdog, /-not \$alive -and \$bridge -and \$bridge\.Settings\.Enabled -and \$bridge\.State -eq 'Ready' -and @\(Get-Process explorer/);
   assert.match(watchdog, /if \(-not \$DryRun\) \{ Start-ScheduledTask -TaskName \$bridge\.TaskName \}/);
 });
 

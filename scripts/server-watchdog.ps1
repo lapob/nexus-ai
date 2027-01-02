@@ -88,7 +88,8 @@ if ($ready) {
   Save-State
   # Il collegamento vive nella sessione del proprietario e, uscendo senza errore, Windows non lo riavvierebbe.
   $bridge = Get-ScheduledTask -TaskName 'NexusNXS Desktop Bridge' -ErrorAction SilentlyContinue
-  if ($bridge -and $bridge.Settings.Enabled -and $bridge.State -eq 'Ready' -and @(Get-Process explorer -ErrorAction SilentlyContinue).Count) {
+  $alive = try { (Get-Process -Id ([IO.File]::ReadAllText((Join-Path $dataRoot 'system-presence.lock')) | ConvertFrom-Json).pid -ErrorAction Stop).Name -eq 'electron' } catch { $false }
+  if (-not $alive -and $bridge -and $bridge.Settings.Enabled -and $bridge.State -eq 'Ready' -and @(Get-Process explorer -ErrorAction SilentlyContinue).Count) {
     Write-WatchdogLog 'warn' 'Collegamento con il desktop fermo: avvio.'
     if (-not $DryRun) { Start-ScheduledTask -TaskName $bridge.TaskName }
   }
