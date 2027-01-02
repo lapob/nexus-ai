@@ -432,7 +432,7 @@ final class DashboardScreen {
 
     private String dashboardGlyph(String section) {
         switch (section) {
-            case "Panoramica": return "dashboard";
+            case "Panoramica": return "load";
             case "Sistema": return "system";
             case "Audio": return "volume";
             case "Nucleo": return "nexus";

@@ -161,7 +161,7 @@ public final class TopicBoard extends ViewGroup {
             words.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             // Il nome si legge aprendo, o quando non c'è un valore: da chiuso bastano il segno e il numero.
             words.addView(name = line(ui.text(label, 12, NexusUi.MUTED)));
-            value = line(ui.medium(ui.text("", 16, NexusUi.TEXT)));
+            value = ui.medium(ui.fitted(16, NexusUi.TEXT));
             value.setVisibility(GONE);
             words.addView(value);
             addView(words, new LayoutParams(0, -2, 1));

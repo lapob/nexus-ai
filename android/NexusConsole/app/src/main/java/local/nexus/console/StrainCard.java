@@ -9,7 +9,6 @@ import local.nexus.console.ui.WeightLightDrawable;
 import local.nexus.motion.NexusMotion;
 
 import android.os.SystemClock;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -85,10 +84,7 @@ final class StrainCard {
     }
 
     private TextView line(int size, int color) {
-        TextView text = ui.text("", size, color);
-        text.setMaxLines(1);
-        text.setEllipsize(TextUtils.TruncateAt.END);
-        return text;
+        return ui.fitted(size, color);
     }
 
     private void fill(LinearLayout row, int index) {

@@ -108,6 +108,15 @@ test('parla al genitore, a chi arriva adesso e a chi deve scegliere', () => {
   assert.doesNotMatch(conversationalGuidance('oggi sto meglio, grazie'), /Chiede di scegliere/);
 });
 
+test('un sì o un no quando lo chiede, una cosa sola quando ne vuole una', () => {
+  const before = [{ role: 'assistant', content: 'Ecco tre approcci.' }];
+  assert.match(conversationalGuidance('quindi posso correre domani o no?', before), /prima parola è «Sì»/);
+  assert.doesNotMatch(conversationalGuidance('dimmi se piove o nevica a Torino'), /prima parola è/);
+  assert.match(conversationalGuidance('fammi solo la scaletta in 5 punti', before), /Ne vuole uno solo/);
+  assert.match(conversationalGuidance('scrivimi il messaggio per gli invitati', before), /uno solo/);
+  assert.match(conversationalGuidance('da due settimane, solo in discesa', before), /Niente frasi di partecipazione/);
+});
+
 test('una foto di parole diventa testo, senza inventare e senza chiedere un comando', () => {
   const guide = conversationalGuidance('Analizza gli allegati.', [], { picture: true });
   assert.match(guide, /trascrivilo tutto nell’ordine della pagina/);

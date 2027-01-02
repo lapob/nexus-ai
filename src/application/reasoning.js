@@ -18,6 +18,10 @@ const TELLS_CHILD = /\b(?:spieg\p{L}*|raccont\p{L}*|perch[eé]|(?:come|cosa|che)
 const ASKS_ABILITIES = /\b(?:cosa|che cosa|che)\s+(?:sai|puoi|riesci a)\s+fare\b|\ba cosa servi\b|\bcome (?:funzioni|ti uso|posso usarti)\b/iu;
 /** «Mi conviene…?», «meglio questo o quello?»: serve una presa di posizione, non un trattato. */
 const DECIDES = /\b(?:mi conviene|conviene|consigliami se|cosa (?:scelgo|sceglieresti)|(?:è |e' )?meglio)\b[^?.!]{2,120}\bo\b/iu;
+/** «Posso correre domani o no?»: si aspetta un sì o un no. */
+const YES_OR_NO = /(?<![\p{L}])(?:s[iì] o no|o no|o meno)\s*\?*\s*$/iu;
+/** «Solo la scaletta», «scrivimi il messaggio»: ne vuole una, non un catalogo. */
+const JUST_ONE = /\b(?:solo|soltanto|scriv\p{L}*mi|fammi|dammi)\s+(?:solo\s+)?(?:il|lo|la|l['’]|un|uno|una)(?![\p{L}])/iu;
 /** «Senza scuse», «niente horror»: ciò che non deve esserci. */
 const EXCLUDES = /(?<![\p{L}])(?:senza|niente|nessun[oa]?)\s+(?!(?:di|che|problem\p{L}*|dubbio|altro|fretta|pensieri)(?![\p{L}]))(\p{L}{3,}(?:\s+(?:di|e|né|o)\s+\p{L}{3,})?)/iu;
 /** Un messaggio da mandare a qualcuno: serve il testo pronto, non una scelta di testi. */
@@ -47,6 +51,8 @@ function conversationalGuidance(question, history = [], { picture = false } = {}
   else if (age <= 12) signals.push('Parla al genitore, non al bambino: consigli concreti da mettere in pratica, con parole semplici.');
   if (ASKS_ABILITIES.test(text) && text.length <= 120) signals.push('Lo chiede una persona qualunque: in parole di tutti i giorni, quattro o cinque esempi di richieste che potrebbe farti davvero, una per riga e tra virgolette, di argomenti diversi. Nessun termine tecnico, nessun nome di formato o di comando. Chiudi invitando a provare.');
   if (DECIDES.test(text)) signals.push('Chiede di scegliere. Prima riga: quale delle due e in quale caso, in modo netto. Poi le due o tre ragioni che pesano di più. Infine una sola domanda, quella che cambierebbe il consiglio. In tutto meno di 120 parole, senza titoli.');
+  if (YES_OR_NO.test(text)) signals.push('Vuole un sì o un no. La prima parola è «Sì», «No» o «Meglio di no», scelta con prudenza se c’è di mezzo la salute; poi il perché in una frase e che cosa fare. Al massimo sessanta parole, senza dire che cosa non sei.');
+  else if (started && JUST_ONE.test(text) && !SEVERAL.test(text)) signals.push('Ne vuole uno solo, già fatto: se manca una scelta falla tu, la più adatta a ciò che ha detto finora, e dilla in mezza riga. Niente alternative e niente domande prima.');
   const excluded = EXCLUDES.exec(text)?.[1];
   if (excluded && text.length <= 400) signals.push(`Ha escluso «${excluded}»: non deve comparire in nessuna forma, nemmeno come frase di cortesia.`);
   if (TO_SEND.test(text) && !SEVERAL.test(text)) signals.push('Serve un testo da mandare: scrivine uno solo, pronto da copiare. Niente opzioni, titoli o commenti.');
@@ -54,7 +60,7 @@ function conversationalGuidance(question, history = [], { picture = false } = {}
   if (EXPLORES.test(text)) signals.push('Chiede proposte: poche, concrete e ad alto impatto, ognuna con il suo compromesso.');
   if (!picture && !(signals.length && started) && !EXPLORES.test(text) && text && text.length <= 180 && !ASKS_MORE.test(text) && !text.includes('```')) {
     if (WONDERS.test(text) && !(age <= 12)) signals.push('È una curiosità: spiegala come a un amico a tavola. Parole che usano tutti, un’immagine concreta, al massimo novanta parole. Nessun nome scientifico di processi o sostanze, nemmeno tra parentesi o «detto tecnicamente», salvo quelli già scritti nella domanda.');
-    signals.push('Messaggio breve: rispondi subito, lungo quanto serve alla domanda e non di più. Niente titoli, conclusioni, emoji o elenchi, salvo che un confronto li renda più chiari. Se racconta qualcosa che gli pesa, riconoscilo in mezza frase prima di aiutare.');
+    signals.push('Messaggio breve: rispondi subito, lungo quanto serve alla domanda e non di più. Niente titoli, conclusioni, emoji o elenchi, salvo che un confronto li renda più chiari. ' + (started ? 'Niente frasi di partecipazione come «capisco» o «mi dispiace»: vai al punto.' : 'Se racconta qualcosa che gli pesa, riconoscilo in mezza frase prima di aiutare; non attribuirgli emozioni che non ha detto.'));
   }
   return [...signals, RESPECT].join('\n');
 }

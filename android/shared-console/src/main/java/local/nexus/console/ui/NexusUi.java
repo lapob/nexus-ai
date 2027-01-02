@@ -84,8 +84,17 @@ public final class NexusUi {
 
     public int dp(int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
 
-    public TextView text(String value, int sp, int color) {
-        TextView view = new TextView(context);
+    public TextView text(String value, int sp, int color) { return dress(new TextView(context), value, sp, color); }
+
+    /** Una riga di dati: si stringe quanto basta invece di finire con i puntini. */
+    public TextView fitted(int sp, int color) {
+        FitText view = new FitText(context);
+        dress(view, "", sp, color);
+        view.settle();
+        return view;
+    }
+
+    private TextView dress(TextView view, String value, int sp, int color) {
         view.setText(value);
         view.setTextSize(sp);
         view.setTextColor(color);

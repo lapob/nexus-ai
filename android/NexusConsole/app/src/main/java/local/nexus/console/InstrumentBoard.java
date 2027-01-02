@@ -14,7 +14,6 @@ import local.nexus.console.ui.Surge;
 
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -237,12 +236,7 @@ final class InstrumentBoard {
         return card;
     }
 
-    private TextView line(int size, int color) {
-        TextView text = ui.text("", size, color);
-        text.setMaxLines(1);
-        text.setEllipsize(TextUtils.TruncateAt.END);
-        return text;
-    }
+    private TextView line(int size, int color) { return ui.fitted(size, color); }
 
     private static void set(TextView view, String text) { if (!text.contentEquals(view.getText())) view.setText(text); }
 

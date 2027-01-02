@@ -497,7 +497,7 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
 
     private void addAbort(GateStage.Spec spec, boolean shutdown, String label, boolean enabled) {
         spec.actions.add(new GateStage.Action("abort", label, "stop", CALM, true, enabled, "Il PC resta acceso", () -> abortPower(shutdown)));
-        spec.secondary.add(new GateStage.Action("back", "Torna allo stato", "dashboard", NexusUi.MUTED, false, true, "Torna allo stato del PC", host::cancelPowerConfirmation));
+        spec.secondary.add(new GateStage.Action("back", "Torna allo stato", "load", NexusUi.MUTED, false, true, "Torna allo stato del PC", host::cancelPowerConfirmation));
     }
 
     /** Dalla scheda Tutto insieme: ferma uno spegnimento in attesa dell'AI (o nel conto alla rovescia). */

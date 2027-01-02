@@ -396,9 +396,13 @@ final class ConsoleShell {
             powerDock.setBackground(header ? null : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{Color.TRANSPARENT, Color.argb(70, 2, 6, 7), Color.argb(165, 2, 6, 7), Color.argb(232, 2, 6, 7), NexusUi.BG, NexusUi.BG, NexusUi.BG, NexusUi.BG}));
             for (int i = 0; i < powerDock.getChildCount(); i++) {
-                android.widget.TextView button = (android.widget.TextView) powerDock.getChildAt(i);
-                button.setMinHeight(dp(header ? HEADER_DOCK_HEIGHT : 58));
-                button.setMinimumHeight(dp(header ? HEADER_DOCK_HEIGHT : 58));
+                android.widget.Button button = (android.widget.Button) powerDock.getChildAt(i);
+                int tall = dp(header ? HEADER_DOCK_HEIGHT : 56);
+                button.getLayoutParams().height = tall;
+                button.setMinHeight(tall);
+                button.setMinimumHeight(tall);
+                // Il segno resta al centro anche quando il tasto si abbassa.
+                button.setPadding(0, (tall - dp(22)) / 2, 0, (tall - dp(22)) / 2);
             }
         }
         if (header) powerDock.setPadding(0, topInset + dp(8), horizontal, 0);

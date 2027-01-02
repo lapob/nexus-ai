@@ -13,9 +13,10 @@ const ABOUT_DAYS = /(?<![\p{L}\p{N}])(?:domani|dopodomani|ieri|altroieri|stasera
 function comingDays(now = new Date(), timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const [year, month, day] = today.split('-').map(Number);
-  const weekday = new Intl.DateTimeFormat('it-IT', { timeZone: 'UTC', weekday: 'long' });
+  // Scritti come si dicono: «domenica 3 gennaio 2027», così tornano uguali nella risposta.
+  const spoken = new Intl.DateTimeFormat('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   // Si conta sul calendario, non sulle ore: il cambio dell'ora legale non sposta i giorni.
-  const at = (offset) => { const date = new Date(Date.UTC(year, month - 1, day + offset)); return `${weekday.format(date)} ${date.toISOString().slice(0, 10)}`; };
+  const at = (offset) => spoken.format(new Date(Date.UTC(year, month - 1, day + offset)));
   const ahead = Array.from({ length: AHEAD }, (_, index) => `${index === 0 ? 'domani' : index === 1 ? 'dopodomani' : `tra ${index + 1} giorni`} ${at(index + 1)}`);
   const behind = Array.from({ length: BEHIND }, (_, index) => `${index === 0 ? 'ieri' : `${index + 1} giorni fa`} ${at(-index - 1)}`);
   return `${OPENING}: oggi ${at(0)}; ${ahead.join('; ')}. Passati: ${behind.join('; ')}.`;
