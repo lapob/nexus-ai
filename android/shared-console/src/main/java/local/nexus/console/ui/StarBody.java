@@ -24,6 +24,8 @@ final class StarBody {
         float hollow, leanX, leanY;
         /** Oltre questa distanza dal centro le stelle sfumano; 0 senza limite. */
         float limit;
+        /** Il cielo attorno al centro, in pixel: da lì vengono le stelle quando il corpo si forma, e lì tornano. */
+        float skyLeft, skyTop, skyRight, skyBottom;
         int tone = NexusUi.ACCENT;
         /** Quanto blu e viola si staccano dalla tinta: niente con un avviso rosso o ambra. */
         float cool = 1f;
@@ -106,6 +108,9 @@ final class StarBody {
 
     private static float clamp(float value) { return Math.max(0f, Math.min(1f, value)); }
 
+    /** Una caduta: parte ferma, accelera verso il centro e frena posandosi. */
+    private static float fall(float time) { float left = 1f - time * time; return 1f - left * left; }
+
     void draw(Sparks sparks, float x, float y, float radius, float seconds, float dot, Look look) {
         float open = look.open, voice = look.voice, out = look.out, tilt = .38f + .72f * open, up = (float) Math.cos(tilt), down = (float) Math.sin(tilt);
         // I bracci si mostrano di faccia, come nel marchio.
@@ -115,7 +120,7 @@ final class StarBody {
         inks[1] = look.tone;
         inks[2] = ControlCoreView.blend(look.tone, BLUE, .8f * look.cool);
         inks[3] = ControlCoreView.blend(look.tone, VIOLET, .8f * look.cool);
-        float crown = .36f * look.hollow;
+        float crown = .36f * look.hollow, deepest = Math.max(1f, (float) Math.hypot(Math.max(-look.skyLeft, look.skyRight), Math.max(-look.skyTop, look.skyBottom)));
         for (int index = 0; index < count; index++) {
             // A coppie, non una sì e una no: così restano tutti e due i bracci della galassia.
             boolean spare = (index >> 1 & 1) == 1;
@@ -165,25 +170,28 @@ final class StarBody {
             float toward = Math.max(0f, gx * look.leanX + gy * look.leanY), pull = .08f + .5f * toward;
             gx = (gx + look.leanX * pull) * radius;
             gy = (gy + look.leanY * pull) * radius;
-            float come = 1f, seen = 1f;
+            float come = 1f, seen = 1f, landed = 1f;
             if (look.born < 1f) {
-                // Prima scrivono il marchio, poi ognuna, col suo ritardo, gira fino al suo posto nel nucleo.
-                seen = clamp(look.born / .16f - .5f * seed);
-                if (seen < .004f) continue;
-                float going = clamp((look.born - .24f - .24f * seed) / .5f);
-                come = going * going * (3f - 2f * going);
-                float turn = 1.1f * come * (1f - come), turnCos = (float) Math.cos(turn), turnSin = (float) Math.sin(turn), size = radius * MARK * (1.06f - .06f * seen);
-                float fromX = gx * come + markX(index) * size * (1f - come), fromY = gy * come + markY(index) * size * (1f - come);
+                // Sono le stelle del cielo: prima le più vicine, cadono girando tutte nello stesso verso, scrivono il marchio e da lì vanno al loro posto.
+                float own = (float) frac(index * .6180339887);
+                come = fall(clamp((look.born - .46f - .16f * seed) / .38f));
+                float skyX = look.skyLeft + (look.skyRight - look.skyLeft) * (float) frac(index * .7548776662 + own * .31), skyY = look.skyTop + (look.skyBottom - look.skyTop) * own;
+                landed = fall(clamp((look.born - .13f * Math.min(1f, (float) Math.sqrt(skyX * skyX + skyY * skyY) / deepest) - .03f * seed) / .32f));
+                float size = radius * MARK, fromX = skyX + (markX(index) * size - skyX) * landed, fromY = skyY + (markY(index) * size - skyY) * landed;
+                fromX += (gx - fromX) * come;
+                fromY += (gy - fromY) * come;
+                float turn = 2.1f * landed * (1f - landed) + 1.1f * come * (1f - come), turnCos = (float) Math.cos(turn), turnSin = (float) Math.sin(turn);
                 gx = fromX * turnCos - fromY * turnSin;
                 gy = fromX * turnSin + fromY * turnCos;
                 front += (.85f - front) * (1f - come);
+                seen = clamp(look.born / .05f) * (.2f + .3f * seed * seed + (.8f - .3f * seed * seed) * landed);
             }
             if (look.limit > 0f) {
                 float past = clamp(((float) Math.sqrt(gx * gx + gy * gy) / look.limit - .72f) / .28f);
-                shown *= 1f - past * past * (3f - 2f * past);
+                shown *= 1f - past * past * (3f - 2f * past) * landed;
             }
             float light = (what == HEART ? 150f : (what == DUST ? 118f : 58f) + 165f * front) * look.light * shown * seen * (1f + 1.2f * wave + .9f * toward) * (spare ? look.full : 1f);
-            sparks.point(x + gx, y + gy, dot * (what == DUST ? .36f + .3f * front : .42f + .58f * front), Sparks.ink(inks[tint[index]], light));
+            sparks.point(x + gx, y + gy, dot * (what == DUST ? .36f + .3f * front : .42f + .58f * front) * (.6f + .4f * landed), Sparks.ink(inks[tint[index]], light));
         }
     }
 

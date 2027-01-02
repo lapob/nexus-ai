@@ -34,7 +34,7 @@ public final class ControlCoreView extends NexusCanvasView {
     private boolean restful, asleep, orbit = true;
     /** Nascita (0 grani sparsi, 1 nucleo formato) e presenza dell'orbita, che non compare né sparisce di colpo. */
     private float born = 1f, orbitShown = 1f;
-    static final float BIRTH_S = 1.3f;
+    static final float BIRTH_S = 1.7f;
 
     public ControlCoreView(Context context, Motion motion) {
         super(context, motion);
@@ -80,9 +80,32 @@ public final class ControlCoreView extends NexusCanvasView {
 
     /** Il nucleo si forma adesso: le stelle scrivono il marchio e si raccolgono, poi l'orbita gli si chiude attorno. */
     public void awaken() {
+        sky = false;
         born = motion.enabled() ? 0f : 1f;
         java.util.Arrays.fill(stepLit, 0f);
         wake();
+    }
+
+    private boolean sky;
+    private final int[] spot = new int[2];
+
+    /** I grani partono da tutto lo schermo: si misura dov'è e si lascia che i contenitori attorno non li taglino. */
+    private void openSky() {
+        android.view.View root = getRootView();
+        float scale = getScaleX();
+        for (android.view.ViewParent parent = getParent(); parent instanceof android.view.ViewGroup; parent = parent.getParent()) {
+            android.view.ViewGroup group = (android.view.ViewGroup) parent;
+            group.setClipChildren(false);
+            scale *= group.getScaleX();
+            if (group.getWidth() >= root.getWidth() && group.getHeight() >= root.getHeight() * .8f) break;
+        }
+        scale = Math.max(.05f, scale);
+        getLocationInWindow(spot);
+        look.skyLeft = -spot[0] / scale - getWidth() / 2f;
+        look.skyTop = -spot[1] / scale - getHeight() / 2f;
+        look.skyRight = look.skyLeft + root.getWidth() / scale;
+        look.skyBottom = look.skyTop + root.getHeight() / scale;
+        sky = true;
     }
 
     /** Il corpo luminoso: PC spento o lontano, presente, cercato in questo momento. */
@@ -211,6 +234,7 @@ public final class ControlCoreView extends NexusCanvasView {
         look.voice = moving ? .22f * Math.max(0f, energy - ENERGY_THINKING) : 0f;
         look.out = 1f;
         look.light = (.62f + .38f * energy) * (.5f + .5f * life);
+        if (born < 1f && !sky) openSky();
         look.born = born;
         look.full = full;
         // Nasce come nel marchio, con la sua polvere attorno; poi quella lascia il posto all'orbita, che dice lo stato.

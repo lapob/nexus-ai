@@ -23,7 +23,7 @@ public final class CosmosView extends NexusCanvasView {
     public static final int REST = 0, LISTENING = 1, THINKING = 2, SPEAKING = 3;
 
     private static final int STARS = 150;
-    private static final float TURN = (float) (Math.PI * 2), LAND_S = .55f, ORBIT = 1.25f, SIZE = .71f, LEAVE_S = .34f, FIRST = .07f, HURRY = 3.4f;
+    private static final float TURN = (float) (Math.PI * 2), LAND_S = .55f, ORBIT = 1.25f, SIZE = .71f, LEAVE_S = .46f, FIRST = .07f, HURRY = 3.4f;
     private final Paint star = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Nebula nebula = new Nebula(this::postInvalidate);
     private final boolean small;
@@ -212,6 +212,10 @@ public final class CosmosView extends NexusCanvasView {
         look.breath = .45f * breath;
         look.light = light * presence * (.45f + .55f * reached) * (1f + .6f * flash);
         look.born = formed;
+        look.skyLeft = -x;
+        look.skyTop = -y;
+        look.skyRight = getWidth() - x;
+        look.skyBottom = getHeight() - y;
         look.full = full;
         look.cool = Math.min(1f, reached * 1.2f);
         body.draw(sparks, x, y, size * SIZE, seconds, dp(1) * (small ? 1.3f : 1.45f), look);
@@ -241,7 +245,7 @@ public final class CosmosView extends NexusCanvasView {
             float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
             // Nasce e svanisce ai due capi della strada: nessuna stella compare dal nulla.
             float edge = Math.min(1f, Math.min(at, 1f - at) * 7f), twinkle = .72f + .28f * (float) Math.sin(seconds * (.7f + heavy * 1.6f) + index);
-            int ink = Sparks.ink(index % 5 == 0 ? NexusUi.ACCENT : index % 7 == 0 ? BLUE_STAR : Color.WHITE, (78 + 177 * heavy * heavy) * edge * twinkle * open(x + cos * far, y + sin * far) * presence * formed * ((index & 1) == 0 ? 1f : full));
+            int ink = Sparks.ink(index % 5 == 0 ? NexusUi.ACCENT : index % 7 == 0 ? BLUE_STAR : Color.WHITE, (78 + 177 * heavy * heavy) * edge * twinkle * open(x + cos * far, y + sin * far) * presence * ((index & 1) == 0 ? 1f : full));
             float size = dp(1) * (.7f + 1.5f * heavy * heavy) * (.7f + .5f * at);
             sparks.point(x + cos * far, y + sin * far, size, ink);
             float tail = Math.min(radius * .5f, reach * Math.abs(stream) * .09f * (.3f + at)) * (stream > 0 ? -1f : 1f);
