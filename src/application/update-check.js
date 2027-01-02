@@ -42,7 +42,7 @@ async function pageWorks(origin, fetchImpl = fetch) {
 
 /** Qualcuno ha fatto l'accesso a Windows: prima di allora app e audio non possono rispondere, e non è un guasto. */
 function windowsSessionOpen(run = execFile) {
-  return new Promise((resolve) => run('tasklist.exe', ['/FI', 'IMAGENAME eq explorer.exe', '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 10_000 }, (error, output) => resolve(!error && /explorer\.exe/i.test(output))));
+  return new Promise((resolve) => run('tasklist.exe', ['/FI', 'IMAGENAME eq explorer.exe', '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 10_000 }, (error, output) => resolve(error ? null : /explorer\.exe/i.test(output))));
 }
 
 // #endregion

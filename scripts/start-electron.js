@@ -6,7 +6,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn, spawnSync } = require('node:child_process');
-const { isProcessAlive, readLock } = require('../src/infrastructure/electron/process-lock');
+const { isLockHolderAlive, readLock } = require('../src/infrastructure/electron/process-lock');
 const { selectManagedRuntimePort } = require('../src/ai/managed-ollama-runtime');
 
 // L'eseguibile di Electron, senza passare dal suo avviatore: un processo Node in meno per ogni catena sempre accesa.
@@ -20,8 +20,7 @@ const portableTempRoot = path.join(portableDataRoot, 'tmp');
 const coreDescriptor = portableBackgroundMode
   ? null
   : readLock(path.join(portableDataRoot, 'headless-server.lock'));
-const reusableCoreRuntime = Boolean(coreDescriptor
-  && isProcessAlive(coreDescriptor.pid)
+const reusableCoreRuntime = Boolean(isLockHolderAlive(coreDescriptor)
   && process.env.NEXUS_REUSE_CORE_RUNTIME !== '0');
 const coreRuntimeBaseUrl = reusableCoreRuntime
   ? `http://127.0.0.1:${selectManagedRuntimePort(coreDescriptor.pid)}`

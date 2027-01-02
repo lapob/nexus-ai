@@ -26,6 +26,11 @@ test('server in preparazione o autoriparazione: attesa fino a 15 minuti, poi tor
   assert.match(watchdog, /warmingSince = \$\(if \(\$state\.warmingSince\)/, 'l inizio dell attesa sopravvive tra un controllo e l altro');
 });
 
+test('riaccende il collegamento con il desktop se è fermo e qualcuno è entrato in Windows', () => {
+  assert.match(watchdog, /\$bridge\.State -eq 'Ready' -and @\(Get-Process explorer/);
+  assert.match(watchdog, /if \(-not \$DryRun\) \{ Start-ScheduledTask -TaskName \$bridge\.TaskName \}/);
+});
+
 test('pausa in manutenzione e con un gestore già attivo; DryRun non scrive né riavvia', () => {
   assert.match(watchdog, /maintenance\.flag/);
   assert.match(watchdog, /TotalHours -lt 2/);

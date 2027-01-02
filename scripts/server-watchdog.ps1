@@ -3,7 +3,7 @@
   @description Sorvegliante esterno del server NexusNXS (eseguito ogni 2 minuti da "NexusNXS Watchdog").
   L'attività "NexusNXS Server" riavvia il processo quando termina; questo controllo copre il caso che
   Windows non vede: processo vivo ma bloccato o mai pronto. Regole prudenti, come un health check di produzione:
-  - pronto: azzera i fallimenti;
+  - pronto: azzera i fallimenti e, con qualcuno dentro Windows, riaccende il collegamento con il desktop se è fermo;
   - attività ferma: la riavvia subito;
   - non pronto per 3 controlli di fila (~6 min) e processo avviato da oltre 10 min: riavvio coordinato;
   - al massimo 2 riavvii l'ora (niente cicli), pausa durante manutenzione/rilasci (maintenance.flag < 2 h)
@@ -86,6 +86,12 @@ if ($ready) {
   $state.failures = 0
   $state.warmingSince = $null
   Save-State
+  # Il collegamento vive nella sessione del proprietario e, uscendo senza errore, Windows non lo riavvierebbe.
+  $bridge = Get-ScheduledTask -TaskName 'NexusNXS Desktop Bridge' -ErrorAction SilentlyContinue
+  if ($bridge -and $bridge.Settings.Enabled -and $bridge.State -eq 'Ready' -and @(Get-Process explorer -ErrorAction SilentlyContinue).Count) {
+    Write-WatchdogLog 'warn' 'Collegamento con il desktop fermo: avvio.'
+    if (-not $DryRun) { Start-ScheduledTask -TaskName $bridge.TaskName }
+  }
   Write-Output 'Server pronto.'
   exit 0
 }

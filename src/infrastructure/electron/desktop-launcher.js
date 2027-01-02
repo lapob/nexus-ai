@@ -5,7 +5,7 @@
 const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { isProcessAlive, readLock } = require('./process-lock');
+const { isLockHolderAlive, readLock } = require('./process-lock');
 const WAKE_WORD_ARGUMENT_PREFIX = '--wake-word-voice=';
 const AMBIENT_VOICE_ARGUMENT = '--ambient-voice';
 const PRESENCE_ARGUMENT = '--presence';
@@ -32,12 +32,10 @@ function presenceLaunchArguments({
   return defaultApp ? [appRoot, PRESENCE_ARGUMENT] : [PRESENCE_ARGUMENT];
 }
 
-function processLockState(filePath, { processAlive = isProcessAlive } = {}) {
+function processLockState(filePath, options) {
   const lock = readLock(filePath);
-  return {
-    running: Boolean(lock && processAlive(lock.pid)),
-    pid: lock && processAlive(lock.pid) ? lock.pid : null
-  };
+  const running = isLockHolderAlive(lock, options);
+  return { running, pid: running ? lock.pid : null };
 }
 
 // #endregion

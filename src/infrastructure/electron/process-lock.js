@@ -3,6 +3,7 @@
  * @description Impedisce avvii headless concorrenti senza interferire con il lock della UI Electron.
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
@@ -16,6 +17,15 @@ function isProcessAlive(pid) {
   } catch (error) {
     return error?.code === 'EPERM';
   }
+}
+
+/**
+ * Il possessore di un lock è vivo solo se il lock è nato dopo l'accensione del PC: dopo un riavvio Windows riusa gli
+ * stessi numeri e un programma qualsiasi può avere quello scritto nel file rimasto. Due minuti di margine per l'orologio.
+ */
+function isLockHolderAlive(lock, { processAlive = isProcessAlive, bootedAt = Date.now() - os.uptime() * 1000 } = {}) {
+  if (!lock || (lock.createdAt && lock.createdAt < bootedAt - 120_000)) return false;
+  return processAlive(lock.pid);
 }
 
 function readLock(filePath) {
@@ -65,7 +75,7 @@ function readShutdownRequest(filePath) {
 function requestProcessShutdown(filePath, { now = Date.now, processAlive = isProcessAlive } = {}) {
   const resolvedPath = path.resolve(filePath);
   const lock = readLock(resolvedPath);
-  if (!lock || !lock.token || !processAlive(lock.pid)) {
+  if (!lock || !lock.token || !isLockHolderAlive(lock, { processAlive })) {
     return { requested: false, reason: lock ? 'process-offline' : 'lock-missing' };
   }
   fs.writeFileSync(requestFilePath(resolvedPath), JSON.stringify({
@@ -124,7 +134,7 @@ class ProcessLock {
       } catch (error) {
         if (error?.code !== 'EEXIST') throw error;
         const lease = readLock(leasePath);
-        if (lease && this.processAlive(lease.pid)) return false;
+        if (isLockHolderAlive(lease, this)) return false;
         let ageMs = 0;
         try { ageMs = this.now() - fs.statSync(leasePath).mtimeMs; } catch {}
         if (!lease && ageMs < 30_000) return false;
@@ -157,7 +167,7 @@ class ProcessLock {
       } catch (error) {
         if (error?.code !== 'EEXIST') throw error;
         const existing = readLock(this.filePath);
-        if (existing && this.processAlive(existing.pid)) return false;
+        if (isLockHolderAlive(existing, this)) return false;
         // Un file appena creato ma non ancora popolato può appartenere a un
         // processo concorrente. Attendere evita che due bootstrap rimuovano
         // reciprocamente il lock durante la stretta finestra di scrittura.
@@ -170,7 +180,7 @@ class ProcessLock {
         if (!this.acquireReclaimLease()) return false;
         try {
           const current = readLock(this.filePath);
-          if (current && this.processAlive(current.pid)) return false;
+          if (isLockHolderAlive(current, this)) return false;
           let currentAgeMs = Infinity;
           try { currentAgeMs = this.now() - fs.statSync(this.filePath).mtimeMs; } catch {}
           if (!current && currentAgeMs < 30_000) return false;
@@ -240,6 +250,7 @@ class ProcessLock {
 
 module.exports = {
   ProcessLock,
+  isLockHolderAlive,
   isProcessAlive,
   readLock,
   requestFilePath,

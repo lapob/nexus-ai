@@ -103,7 +103,7 @@ final class WatchApps {
     private final ArrayDeque<Runnable> waiting = new ArrayDeque<>();
     private final ArrayDeque<Long> started = new ArrayDeque<>();
     private int running;
-    private boolean active, reading, known, available = true;
+    private boolean active, reading, known, signedOut, available = true;
     private long touchedAt = -STILL_MS;
 
     WatchApps(NexusUi ui, ConsoleSession session, Handler main, FrameLayout page, int size) {
@@ -342,6 +342,7 @@ final class WatchApps {
     private void read(JSONObject value) {
         known = true;
         available = value.optBoolean("available");
+        signedOut = !available && !value.optBoolean("signedIn", true);
         front = available ? value.optString("foregroundApplicationId") : "";
         apps.clear();
         JSONArray applications = available ? value.optJSONArray("applications") : null;
@@ -401,7 +402,7 @@ final class WatchApps {
             List<Row> next = known && !available ? new ArrayList<>() : build();
             if (!next.toString().equals(rows.toString())) replace(next);
         }
-        empty.setText(!available ? "Accedi a Windows sul PC: da qui apri e chiudi le sue app" : rows.size() < 3 ? "Leggo le app del PC…" : "");
+        empty.setText(known && !available ? signedOut ? "Accesso a Windows da fare" : "Non disponibile" : rows.size() < 3 ? "Leggo le app del PC…" : "");
         list.setVisibility(available ? View.VISIBLE : View.INVISIBLE);
         redraw();
     }

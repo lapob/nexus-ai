@@ -6,10 +6,12 @@ const path = require('node:path');
 const { launchInteractiveDesktop, processLockState } = require('../infrastructure/electron/desktop-launcher');
 const { requestProcessShutdown } = require('../infrastructure/electron/process-lock');
 const { closeDesktopApplication, desktopApplicationStatus, foregroundDesktopApplication, openDesktopApplication } = require('../infrastructure/windows/desktop-application-catalog');
+const { windowsSessionOpen } = require('./update-check');
 const { closeClaudeDesktop, isClaudeDesktopRunning, openClaudeDesktop } = require('./presence-bootstrap');
 
 const DIRECT_ACTIONS = Object.freeze(['open-full-app', 'close-full-app', 'open-claude', 'close-claude', 'open-application', 'close-application']);
 const STATUS_CACHE_MS = 750;
+const SESSION_CACHE_MS = 10_000;
 const APPLICATION_TRANSITION_TIMEOUT_MS = 8_000;
 
 // #region 01 — Errori e attese bounded
@@ -50,6 +52,7 @@ function createHeadlessDesktopControl({
   foregroundApplication = foregroundDesktopApplication,
   launchApplication = openDesktopApplication,
   closeApplication = closeDesktopApplication,
+  sessionOpen = windowsSessionOpen,
   now = Date.now
 } = {}) {
   const uiLockPath = path.join(path.resolve(sharedDataRoot), 'desktop-ui.lock');
@@ -57,10 +60,20 @@ function createHeadlessDesktopControl({
   let statusCheckedAt = 0;
   let cachedApplications = [];
   let claudeMemoryMb = 0;
+  let signedIn = false;
+  let sessionCheckedAt = -Infinity;
+
+  /** Senza ponte il server non vede il desktop: almeno dice se qualcuno è entrato in Windows. */
+  async function readSession() {
+    if (now() - sessionCheckedAt < SESSION_CACHE_MS) return signedIn;
+    signedIn = await sessionOpen();
+    sessionCheckedAt = now();
+    return signedIn;
+  }
 
   async function directStatus() {
     if (env.NEXUS_WINDOWS_NONINTERACTIVE === '1') {
-      return Object.freeze({ available: false, fullAppOpen: false, claudeOpen: false,
+      return Object.freeze({ available: false, signedIn: await readSession(), fullAppOpen: false, claudeOpen: false,
         applications: [], allowedActions: Object.freeze([]), foregroundApplicationId: '',
         logicalDisplays: Object.freeze([]), selectedDisplayId: '', nucleusVisible: null });
     }
@@ -119,7 +132,7 @@ function createHeadlessDesktopControl({
       return bridgeClient.execute(command);
     }
     if (env.NEXUS_WINDOWS_NONINTERACTIVE === '1') {
-      throw controlError('Accedi a Windows per controllare le applicazioni del desktop.', 'DESKTOP_SESSION_UNAVAILABLE');
+      throw controlError(await readSession() ? 'Le app del PC non sono disponibili.' : 'Accedi a Windows per controllare le applicazioni del desktop.', 'DESKTOP_SESSION_UNAVAILABLE');
     }
     if (!DIRECT_ACTIONS.includes(action)) {
       throw controlError('Avvia manualmente la Presence per usare questa azione.', 'PRESENCE_UNAVAILABLE');

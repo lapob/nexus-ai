@@ -197,7 +197,7 @@ test('il launcher riusa la porta effettiva del Core anche con PID grande e riser
   const select = value => selectManagedRuntimePort(value, { platform: 'win32', runProcess: () => ({ status: 0, stdout: ' 14345 14350\n' }) });
   const actual = vm.runInNewContext(`${setup}; coreRuntimeBaseUrl;`, {
     __dirname: path.join(__dirname, '../scripts'), process: { argv: ['node', 'start'], env: {} },
-    require: name => name.endsWith('process-lock') ? { isProcessAlive: () => true, readLock: () => ({ pid }) }
+    require: name => name.endsWith('process-lock') ? { isLockHolderAlive: () => true, readLock: () => ({ pid }) }
       : name.endsWith('managed-ollama-runtime') ? { selectManagedRuntimePort: select } : require(name)
   });
   assert.equal(actual, 'http://127.0.0.1:14351');

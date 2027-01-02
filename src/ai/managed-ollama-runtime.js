@@ -130,7 +130,7 @@ function coreRuntimeBaseUrl(descriptor, {
   selfPid = process.pid
 } = {}) {
   const pid = Number(descriptor?.pid);
-  if (!Number.isInteger(pid) || pid <= 0 || pid === selfPid || !isAlive(pid)) return '';
+  if (!Number.isInteger(pid) || pid <= 0 || pid === selfPid || !isAlive(pid, descriptor)) return '';
   return `http://127.0.0.1:${selectPort(pid)}`;
 }
 

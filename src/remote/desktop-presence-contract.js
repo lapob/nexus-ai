@@ -147,6 +147,8 @@ function normalizeDesktopPresenceStatus(value, { mutationsAvailable = true, now 
   return Object.freeze({
     version: PRESENCE_PROTOCOL_VERSION,
     available,
+    // Perché il desktop non risponde: nessuno è entrato in Windows, oppure no.
+    ...(!available && typeof source.signedIn === 'boolean' ? { signedIn: source.signedIn } : {}),
     nucleus: source.nucleusVisible === true ? 'visible' : source.nucleusVisible === false ? 'hidden' : 'unknown',
     fullApp: source.fullAppOpen === true ? 'open' : source.fullAppOpen === false ? 'closed' : 'unknown',
     claude: source.claudeOpen === true ? 'open' : source.claudeOpen === false ? 'closed' : 'unknown',

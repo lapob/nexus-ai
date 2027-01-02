@@ -99,7 +99,7 @@ recordModuleStage('remote-security');
 const { configureContinuityTask } = require('../infrastructure/windows/continuity-task');
 const { CrashReportStore } = require('../infrastructure/storage/crash-report-store');
 const { createUpdateManager } = require('../infrastructure/electron/update-manager');
-const { ProcessLock, isProcessAlive, readLock } = require('../infrastructure/electron/process-lock');
+const { ProcessLock, isLockHolderAlive, readLock } = require('../infrastructure/electron/process-lock');
 const { wakeServerCore } = require('../infrastructure/electron/core-service');
 const { coordinateShutdown } = require('./shutdown-coordinator');
 const { runtimeWarmupPolicy, warmupRetryDelay } = require('./runtime-warmup-policy');
@@ -156,7 +156,7 @@ function bootstrapElectron({ env = process.env } = {}) {
   // cercarne uno sulla porta standard, dove non c'è nulla e l'app risulterebbe sempre offline.
   const coreRuntimeUrl = !publicClientMode && !headlessMode && !managedRuntimeEnabled
     && !String(env.NEXUS_OLLAMA_BASE_URL || '').trim()
-    ? coreRuntimeBaseUrl(readLock(path.join(sharedDataRoot, 'headless-server.lock')), { isAlive: isProcessAlive })
+    ? coreRuntimeBaseUrl(readLock(path.join(sharedDataRoot, 'headless-server.lock')), { isAlive: (_pid, lock) => isLockHolderAlive(lock) })
     : '';
   const runtimeEnvironment = publicClientMode
     ? { ...env, NEXUS_AI_PROVIDER: 'nexus-service', NEXUS_SERVICE_URL: serviceUrl, NEXUS_SERVICE_FALLBACK_URLS: serviceFallbackUrls, NEXUS_AI_CHAT_MODEL: 'automatic', NEXUS_AI_FAST_MODEL: 'automatic', NEXUS_AI_EMBEDDING_MODEL: '' }
@@ -536,7 +536,7 @@ function bootstrapElectron({ env = process.env } = {}) {
           .catch((error) => logger.warn('Presence non avviata insieme alla UI; il client resta comunque utilizzabile.', { error }));
       }
       const coreDescriptor = readLock(path.join(sharedDataRoot, 'headless-server.lock'));
-      const independentCoreRunning = !headlessMode && Boolean(coreDescriptor && isProcessAlive(coreDescriptor.pid));
+      const independentCoreRunning = !headlessMode && isLockHolderAlive(coreDescriptor);
       const hardwareProfile = await detectHardware({
         app,
         storagePath: managedRuntimeEnabled ? sharedDataRoot : app.getPath('home'),
@@ -1139,7 +1139,7 @@ function bootstrapElectron({ env = process.env } = {}) {
         shouldRelay: () => {
           if (headlessMode) return false;
           const core = readLock(coreLockPath);
-          return Boolean(core && core.pid !== process.pid && isProcessAlive(core.pid));
+          return Boolean(core && core.pid !== process.pid && isLockHolderAlive(core));
         },
         logger
       });

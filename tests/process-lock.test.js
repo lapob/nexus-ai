@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const {
   ProcessLock,
+  isLockHolderAlive,
   readLock,
   requestFilePath,
   requestProcessShutdown
@@ -42,6 +43,23 @@ test('un lock obsoleto viene sostituito ma uno corrotto recente resta protetto',
     const cautious = new ProcessLock({ filePath, pid: 404, processAlive: () => false, now: () => Date.now() });
     assert.equal(cautious.acquire(), false);
     assert.equal(fs.existsSync(filePath), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('un lock nato prima dell’accensione del PC è morto anche se il suo numero ora è di un altro programma', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-reboot-lock-'));
+  const filePath = path.join(root, 'presence.lock');
+  const beforeBoot = Date.now() - os.uptime() * 1000 - 3_600_000;
+  try {
+    fs.writeFileSync(filePath, JSON.stringify({ pid: process.pid, token: 'old', createdAt: beforeBoot }), 'utf8');
+    assert.equal(isLockHolderAlive(readLock(filePath)), false);
+    assert.equal(requestProcessShutdown(filePath).requested, false, 'nessuna richiesta a un programma estraneo');
+    const next = new ProcessLock({ filePath, processAlive: () => true });
+    assert.equal(next.acquire(), true);
+    assert.equal(new ProcessLock({ filePath, processAlive: () => true }).acquire(), false, 'quello nuovo resta protetto');
+    assert.equal(next.release(), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

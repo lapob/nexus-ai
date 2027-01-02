@@ -4,6 +4,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { normalizeDesktopPresenceStatus } = require('../src/remote/desktop-presence-contract');
 const { createHeadlessDesktopControl } = require('../src/application/headless-desktop-control');
 
 test('a boot server refuses invisible desktop operations when the owner bridge is absent', async () => {
@@ -18,6 +19,16 @@ test('a boot server refuses invisible desktop operations when the owner bridge i
   await assert.rejects(control.execute({ action: 'open-application', applicationId: 'notepad' }), { code: 'DESKTOP_SESSION_UNAVAILABLE' });
   await assert.rejects(control.execute({ action: 'open-full-app' }), { code: 'DESKTOP_SESSION_UNAVAILABLE' });
   assert.equal(probes, 0); assert.equal(launches, 0);
+});
+
+test('senza ponte dice se qualcuno è entrato in Windows, mai che è bloccato', async () => {
+  for (const open of [true, false, null]) {
+    const control = createHeadlessDesktopControl({ appRoot: 'C:\\Nexus', sharedDataRoot: 'C:\\NexusData',
+      env: { NEXUS_WINDOWS_NONINTERACTIVE: '1' }, bridgeClient: { status: async () => null }, sessionOpen: async () => open });
+    const seen = normalizeDesktopPresenceStatus(await control.status());
+    assert.equal(seen.available, false);
+    assert.equal(seen.signedIn, open === null ? undefined : open);
+  }
 });
 
 test('a boot server routes visible application actions through the authenticated owner bridge', async () => {

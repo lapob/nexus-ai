@@ -102,6 +102,8 @@ final class DesktopApps {
     private final Map<String, List<String>> programs = new HashMap<>();
     private String foregroundId = "";
     private boolean desktopUnavailable;
+    /** Il PC dice che nessuno è ancora entrato in Windows. */
+    private boolean signedOut;
     private Boolean nexusAppOpen;
     private Boolean claudeAppOpen;
     private final Map<String, Boolean> applicationStates = new HashMap<>();
@@ -320,7 +322,7 @@ final class DesktopApps {
         // Un'app chiusa esce dall'elenco prima che gli altri salgano a prenderne il posto.
         if (sweeping) return;
         android.content.res.Configuration window = ui.context().getResources().getConfiguration();
-        String next = library.revision() + open + "|" + closed + "|" + games + "|" + programs + "|" + desktopUnavailable + "|" + (claudeAppOpen == null) + "|" + window.screenWidthDp + "|" + window.fontScale;
+        String next = library.revision() + open + "|" + closed + "|" + games + "|" + programs + "|" + desktopUnavailable + signedOut + "|" + (claudeAppOpen == null) + "|" + window.screenWidthDp + "|" + window.fontScale;
         if (next.equals(layoutSignature)) return;
         boolean animate = !layoutSignature.isEmpty() && seen && ui.motion().enabled();
         if (!open.contains(glanced)) endGlance();
@@ -523,7 +525,7 @@ final class DesktopApps {
 
     /** Nessuna finestra aperta, PC chiuso o prima lettura: una riga lo dice al posto dell'elenco. */
     private void nothingOpen() {
-        String title = desktopUnavailable ? "Windows è bloccato" : claudeAppOpen == null ? "Verifica in corso" : "Nessuna app aperta";
+        String title = desktopUnavailable ? signedOut ? "Accesso a Windows da fare" : "Non disponibile" : claudeAppOpen == null ? "Verifica in corso" : "Nessuna app aperta";
         openEmpty.setVisibility(lastOpen.isEmpty() ? View.VISIBLE : View.GONE);
         if (title.equals(emptyWords) && openEmpty.getChildCount() > 0) return;
         emptyWords = title;
@@ -759,7 +761,7 @@ final class DesktopApps {
         // Quella che si sta aprendo resta accesa: è lei che lavora.
         tile.setAlpha(rest);
         ui.glow(tile, pending);
-        tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "PC non accessibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? (state == AppPlateDrawable.OPEN ? ", tocca per portarla davanti" : ", tocca per aprire") : ""));
+        tile.setContentDescription(label + ", " + (note.isEmpty() ? desktopUnavailable ? "non disponibile" : "chiusa" : note.toLowerCase(Locale.ROOT)) + (tile.isEnabled() ? (state == AppPlateDrawable.OPEN ? ", tocca per portarla davanti" : ", tocca per aprire") : ""));
     }
 
     /** Con testo o zoom grandi il nome si stringe quanto basta: mai una parola spezzata a metà. */
@@ -1209,6 +1211,7 @@ final class DesktopApps {
         JSONObject seen = result.optJSONObject("places");
         if (seen != null) for (java.util.Iterator<String> ids = seen.keys(); ids.hasNext();) { String id = ids.next(); places.put(id, seen.optInt(id, -1)); }
         desktopUnavailable = !result.optBoolean("available", false);
+        signedOut = desktopUnavailable && !result.optBoolean("signedIn", true);
         foregroundId = desktopUnavailable ? "" : result.optString("foregroundApplicationId");
         if (!result.optBoolean("available", false)) {
             nexusAppOpen = null;
