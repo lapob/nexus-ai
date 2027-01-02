@@ -283,7 +283,7 @@ const scenarios = [
     if (!(await page.locator('.welcome h2').count())) await page.locator('button', { hasText: /^Nuova$/ }).first().click();
     await page.waitForSelector('.composer[data-home="true"]'); await page.waitForTimeout(900); await expectClearArrival(page);
   }, expect: ['.welcome h2'] },
-  { name: 'home-desktop', viewport: desktop, run: async (page) => { if (await page.locator('.suggestions').count()) throw new Error('gli esempi compaiono senza scegliere un tema'); await page.click('.category'); }, expect: ['.welcome h2', '.suggestions .chip'] },
+  { name: 'home-desktop', viewport: desktop, run: async (page) => { if (await page.locator('.suggestions').count()) throw new Error('gli esempi compaiono senza scegliere un tema'); await page.click('.category'); }, expect: ['.welcome h2', '.welcome > p', '.suggestions .chip'] },
   { name: 'home-short', viewport: { width: 1024, height: 640 }, expect: ['.welcome h2'] },
   { name: 'home-mobile', viewport: mobile, mobile: true, expect: ['.welcome h2'] },
   { name: 'home-landscape', viewport: { width: 844, height: 390 }, reducedMotion: 'reduce', expect: ['.welcome h2'] },
@@ -375,9 +375,9 @@ const scenarios = [
   { name: 'panel-csv', viewport: { width: 1180, height: 760 }, state: artifacts, run: async (page) => { await page.click('.open-panel >> nth=2'); }, expect: ['.panel-table td'] },
   { name: 'panel-mobile', viewport: mobile, mobile: true, state: artifacts, run: async (page) => { await page.click('.open-panel >> nth=0'); }, expect: ['.doc-panel'] },
   { name: 'tooltip', viewport: desktop, run: async (page) => {
-    await page.hover('button[title="Altre idee"]'); await page.waitForTimeout(650);
-    if (await page.locator('button[title="Altre idee"]').count()) throw new Error('il title nativo resta attivo');
-    if ((await page.locator('.tooltip').textContent()) !== 'Altre idee') throw new Error('tooltip con testo errato');
+    await page.hover('button[title="Nascondi elenco"]'); await page.waitForTimeout(650);
+    if (await page.locator('button[title="Nascondi elenco"]').count()) throw new Error('il title nativo resta attivo');
+    if (!(await page.locator('.tooltip').textContent()).startsWith('Nascondi elenco')) throw new Error('tooltip con testo errato');
   }, expect: ['.tooltip[role="tooltip"]'] },
   { name: 'new-chat-idempotent', viewport: desktop, state: thread, run: async (page) => {
     const count = () => page.evaluate(() => JSON.parse(localStorage.getItem('nxs.next.state.v1')).conversations.length);
@@ -403,8 +403,8 @@ const scenarios = [
     if (await page.locator('.app[data-sidebar="closed"]').count() !== 1) throw new Error('lo swipe a sinistra non chiude la cronologia');
   }, expect: ['.thread'] },
   { name: 'orbit', viewport: desktop, state: thread, run: async (page) => {
-    // Orbita non cambia mai forma: a elenco aperto e chiuso ogni voce ha il suo segno e il suo nome per chi ascolta, nello stesso punto.
-    const read = () => page.$$eval('.orbit-node', (nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); const icon = node.querySelector('.icon').getBoundingClientRect(); return [node.dataset.id, Math.round(box.left), Math.round(box.top), Boolean(node.getAttribute('aria-label')) && icon.width >= 20]; }));
+    // Orbita non cambia mai forma: a elenco aperto e chiuso ogni voce ha icona e nome visibili, nello stesso punto.
+    const read = () => page.$$eval('.orbit-node', (nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); const label = node.querySelector('.orbit-label').getBoundingClientRect(); const icon = node.querySelector('.icon').getBoundingClientRect(); return [node.dataset.id, Math.round(box.left), Math.round(box.top), label.width > 8 && icon.width >= 20]; }));
     const open = await read();
     if (open.length !== 6 || open.some((node) => !node[3])) throw new Error(`voci di Orbita incomplete: ${JSON.stringify(open)}`);
     await page.click('[aria-label="Nascondi elenco (Ctrl+B)"]'); await page.waitForTimeout(500);
@@ -616,7 +616,7 @@ const scenarios = [
   run: async (page) => {
     await page.locator('.profile-button:visible').first().hover();
     await page.waitForTimeout(250);
-  }, expect: ['.orbit .profile-button .avatar'] },
+  }, expect: ['.orbit .profile-button .orbit-label'] },
   { name: 'icon-tooltips', viewport: desktop, state: thread,
   run: async (page) => {
     // Ogni controllo di sola icona, ovunque, deve avere un nome e quindi un suggerimento.

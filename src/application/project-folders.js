@@ -177,4 +177,4 @@ class ProjectFolders {
 
 // #endregion
 
-module.exports = { FOLDER_FILE, ProjectFolders, readFolder };
+module.exports = { ProjectFolders, readFolder };

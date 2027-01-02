@@ -6,9 +6,9 @@
  */
 
 /** Finestra in cui un gesto verso l'alto (rotella, dito, tasti, barra) prevale sulla vicinanza al fondo. */
-export const UP_GESTURE_WINDOW_MS = 900;
+const UP_GESTURE_WINDOW_MS = 900;
 /** Distanza dal fondo entro cui si considera «in fondo». */
-export const BOTTOM_EPSILON_PX = 12;
+const BOTTOM_EPSILON_PX = 12;
 
 export type FollowInput = {
   stuck: boolean;

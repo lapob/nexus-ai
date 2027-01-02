@@ -62,4 +62,4 @@ function pageOrder(spoken) {
   return null;
 }
 
-module.exports = { MAX_QUERY, SITE_IDS, cleanQuery, pageOrder, pageUrl, searches, siteLabel, siteNamed };
+module.exports = { SITE_IDS, cleanQuery, pageOrder, pageUrl, searches, siteLabel, siteNamed };

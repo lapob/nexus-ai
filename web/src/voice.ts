@@ -37,7 +37,7 @@ function microphoneConstraints(): MediaStreamConstraints {
 export interface Recording { stop: () => void; cancel: () => void; done: Promise<Blob> }
 
 /** Codifica campioni float [-1,1] in WAV PCM 16 bit mono: il formato richiesto dal gateway. */
-export function encodeWav(samples: Float32Array, sampleRate = SAMPLE_RATE): Blob {
+function encodeWav(samples: Float32Array, sampleRate = SAMPLE_RATE): Blob {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
   const text = (offset: number, value: string) => { for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i)); };

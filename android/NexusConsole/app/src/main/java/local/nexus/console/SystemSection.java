@@ -128,12 +128,10 @@ final class SystemSection {
 
     /** Licenza e componenti: in fondo al centro notifiche, non tra i sensori. */
     void openSource(LinearLayout panel) {
-        LinearLayout openSource = ui.group(panel, "Open source");
-        openSource.addView(ui.infoRow("Licenza", PROJECT_LICENSE));
-        openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
-        LinearLayout links = ui.buttons(openLink("Codice", "browser", SOURCE_URL), openLink("Licenze", "note", NOTICES_URL));
-        links.setPadding(0, ui.dp(8), 0, ui.dp(3));
-        openSource.addView(links, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout links = ui.buttons(openLink("Codice, licenza " + PROJECT_LICENSE, "code", SOURCE_URL), openLink("Componenti inclusi: " + THIRD_PARTY_SUMMARY, "note", NOTICES_URL));
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
+        place.topMargin = ui.dp(12);
+        panel.addView(links, place);
     }
 
     private TopicBoard.Topic guard;
@@ -269,7 +267,8 @@ final class SystemSection {
 
     /** Pulsante che apre un indirizzo HTTPS nel browser; senza browser resta un avviso, mai un crash. */
     private android.widget.Button openLink(String label, String glyph, String url) {
-        android.widget.Button button = ui.action(label, glyph, android.graphics.Color.rgb(150, 220, 218), false, false);
+        android.widget.Button button = ui.symbol(glyph, android.graphics.Color.rgb(150, 220, 218), false);
+        button.setContentDescription(label);
         button.setOnClickListener(view -> {
             try {
                 view.getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))

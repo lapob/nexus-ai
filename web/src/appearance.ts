@@ -17,7 +17,7 @@ export type CompanionVisibility = 'on' | 'off';
 export type PowerLevel = 'auto' | 'max' | 'saver';
 export interface Appearance { accent: Accent; motion: MotionLevel; text: TextSize; density: Density; companion: CompanionVisibility; power: PowerLevel }
 
-export const APPEARANCE_KEY = 'nxs.appearance';
+const APPEARANCE_KEY = 'nxs.appearance';
 export const DEFAULT_APPEARANCE: Appearance = { accent: 'cyan', motion: 'auto', text: 'normal', density: 'comfortable', companion: 'on', power: 'auto' };
 export const ACCENTS: ReadonlyArray<{ id: Accent; label: string; color: string }> = [
   { id: 'cyan', label: 'Ciano', color: '#4be7e9' },

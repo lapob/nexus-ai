@@ -5,8 +5,8 @@
  */
 
 /** Senza gesti per questo tempo ci si riposa; con la finestra in secondo piano molto prima. */
-export const AWAKE_MS = 60_000;
-export const ASIDE_MS = 12_000;
+const AWAKE_MS = 60_000;
+const ASIDE_MS = 12_000;
 const SLOW_MS = 2_400;
 const RISE_MS = 700;
 

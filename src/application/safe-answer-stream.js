@@ -42,4 +42,4 @@ function createSafeAnswerStream({ clean, publish }) {
   });
 }
 
-module.exports = { createSafeAnswerStream, settledLength };
+module.exports = { createSafeAnswerStream };

@@ -182,7 +182,7 @@ function Phone({ notify }: { notify: (text: string) => void }) {
   };
   return (
     <>
-      <p className="muted">Inquadra il QR con il telefono.</p>
+      <p className="muted">Inquadra il QR con il telefono da collegare. Vale pochi minuti.</p>
       <button type="button" className="primary" disabled={busy} onClick={() => void connect()}><Icon name="plus" />{busy ? 'Preparo…' : 'Collega un telefono'}</button>
       {pairing && (
         <div className="pairing">
@@ -226,7 +226,7 @@ function Memory({ settings, save, notify }: { settings: Any; save: (patch: Any) 
   const visible = (items ?? []).filter((item) => item.content.toLocaleLowerCase('it').includes(query.toLocaleLowerCase('it')));
   return (
     <>
-      <Switch label="Memoria automatica" hint="Mai dati sensibili."
+      <Switch label="Memoria automatica" hint="Ricorda da sola i fatti utili, mai i dati sensibili. Spenta, ricorda solo ciò che le chiedi."
         checked={settings.memoryMode === 'automatic'} onChange={(value) => void save({ memoryMode: value ? 'automatic' : 'explicit' })} />
       {digest && digest.added.length > 0 && (
         <section className="digest" aria-label="Riepilogo della settimana">
@@ -368,7 +368,7 @@ function VoiceDesktop() {
   const [wakeWord, setWakeWord] = useState(wakeWordEnabled);
   return (
     <>
-      <Switch label="Parola di attivazione «Nexus»" hint="Si riconosce su questo computer."
+      <Switch label="Parola di attivazione «Nexus»" hint="Dì «Nexus» e ti ascolta. Il riconoscimento è locale: la tua voce resta su questo computer."
         checked={wakeWord} onChange={(value) => { setWakeWordEnabled(value); setWakeWord(value); }} />
       <Row><button type="button" className="secondary" onClick={() => void bridge().openVoiceSettings()}>Impostazioni voce di Windows</button></Row>
     </>
@@ -384,7 +384,7 @@ function Data({ notify, onImported }: { notify: (text: string) => void; onImport
   const strong = passphrase.length >= 12;
   return (
     <>
-      <p className="muted">Senza la frase segreta il file non si può aprire.</p>
+      <p className="muted">Una copia di impostazioni, memoria e chat, protetta da una frase segreta. Senza la frase il file non si può aprire.</p>
       <label htmlFor="backup-pass">Frase segreta (almeno 12 caratteri)</label>
       <input id="backup-pass" className="field" type="password" autoComplete="new-password" value={passphrase} onChange={(event) => setPassphrase(event.target.value)} />
       <Row>

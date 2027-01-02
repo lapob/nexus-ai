@@ -30,7 +30,7 @@ const MAX_HEIGHT = 320;
 interface Place { left: number; top?: number; bottom?: number; width: number; maxHeight: number; above: boolean }
 
 /** Calcola la posizione del pannello: sotto se c'è spazio, altrimenti sopra; sempre dentro lo schermo. */
-export function placePanel(trigger: { left: number; top: number; bottom: number; width: number }, viewport: { width: number; height: number }, wanted: number): Place {
+function placePanel(trigger: { left: number; top: number; bottom: number; width: number }, viewport: { width: number; height: number }, wanted: number): Place {
   const below = viewport.height - trigger.bottom - GAP - MARGIN;
   const over = trigger.top - GAP - MARGIN;
   const above = below < Math.min(wanted, 180) && over > below;

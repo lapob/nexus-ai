@@ -285,4 +285,4 @@ function createModelExam({ statePath, loadLab, models, conversations, situation,
 
 // #endregion
 
-module.exports = { TASKS, beats, createModelExam, grade, taskOf, usageProfile, weightsFrom, withoutEmphasis };
+module.exports = { TASKS, beats, createModelExam, taskOf, usageProfile, weightsFrom, withoutEmphasis };

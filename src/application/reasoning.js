@@ -12,6 +12,12 @@ const PERSISTS = /\b(?:ancora|sempre|di nuovo|per giorni)\b[^.?!]*\b(?:non (?:fu
 const EXPLORES = /\b(?:suggerisci|idee|alternative|come potremmo|che altro|altre modifiche)\b/iu;
 /** Chi ascolta è un bambino: l'età è scritta nella domanda. */
 const FOR_CHILD = /\b(?:figli[oa]|bambin[oaie]|nipot[ei]|alunn[oaie])\b[^.?!]{0,40}\b(\d{1,2})\s+anni\b/iu;
+/** Si parla al bambino solo se c'è qualcosa da spiegargli; «mio figlio ha paura del buio» lo chiede un genitore. */
+const TELLS_CHILD = /\b(?:spieg\p{L}*|raccont\p{L}*|perch[eé]|(?:come|cosa|che)\s+(?:gli|le|glielo|gliela)\s+(?:dico|rispondo|spiego)|(?:scrivi|inventa|fai)\p{L}*\b[^.?!]{0,30}\b(?:favola|storia|filastrocca|indovinell\p{L}*|problem\p{L}*))/iu;
+/** «Cosa sai fare?»: lo chiede chi arriva adesso. */
+const ASKS_ABILITIES = /\b(?:cosa|che cosa|che)\s+(?:sai|puoi|riesci a)\s+fare\b|\ba cosa servi\b|\bcome (?:funzioni|ti uso|posso usarti)\b/iu;
+/** «Mi conviene…?», «meglio questo o quello?»: serve una presa di posizione, non un trattato. */
+const DECIDES = /\b(?:mi conviene|conviene|consigliami se|cosa (?:scelgo|sceglieresti)|(?:è |e' )?meglio)\b[^?.!]{2,120}\bo\b/iu;
 /** «Senza scuse», «niente horror»: ciò che non deve esserci. */
 const EXCLUDES = /(?<![\p{L}])(?:senza|niente|nessun[oa]?)\s+(?!(?:di|che|problem\p{L}*|dubbio|altro|fretta|pensieri)(?![\p{L}]))(\p{L}{3,}(?:\s+(?:di|e|né|o)\s+\p{L}{3,})?)/iu;
 /** Un messaggio da mandare a qualcuno: serve il testo pronto, non una scelta di testi. */
@@ -21,25 +27,34 @@ const TITLES = /\b(?:film|serie|libr[oi]|romanz[oi]|canzon[ei])\b/iu;
 const SUGGESTS = /\b(?:consigli\p{L}*|suggeris\p{L}*|cosa (?:guardo|guardiamo|leggo))(?![\p{L}])/iu;
 const ASKS_MORE = /\b(?:approfond\w*|dettagliat\w*|complet\w*|esaustiv\w*|guida|passo\s+passo|elenca|confronta|analizza|spiega\s+bene|crea|scrivi|modifica|elimina|installa|esegui|progetta|implementa|debug|correggi)\b/iu;
 
-/** Una foto di parole: si legge, non si descrive. Vale per quaderni, biglietti, lavagne e scontrini, senza doverlo chiedere. */
-const READS_PAGE = 'C’è un’immagine. Se mostra soprattutto testo, scritto a mano o stampato, e la richiesta non chiede altro, trascrivilo tutto nell’ordine della pagina: stessi titoli, elenchi, a capo, numeri, date e simboli. Comincia dal testo, senza premesse e senza commenti finali. Non correggere, non riassumere, non completare: dove una parola non si legge scrivi [?], dove sei incerto aggiungi (?). Se invece la richiesta fa una domanda precisa, rispondi a quella usando ciò che si vede.';
+/** Una foto senza una domanda: una pagina si trascrive, il resto si descrive. Vale per quaderni, biglietti, lavagne e scontrini, senza doverlo chiedere. */
+const READS_PAGE = 'C’è un’immagine e nessuna domanda precisa. Se è una pagina di quaderno, un appunto, un biglietto, una lavagna, uno scontrino o un documento, trascrivilo tutto nell’ordine della pagina: stessi titoli, elenchi, a capo, numeri, date e simboli. Comincia dal testo, senza premesse e senza commenti finali. Non correggere, non riassumere, non completare: dove una parola non si legge scrivi [?], dove sei incerto aggiungi (?). Se invece è una foto, un disegno, un grafico o la schermata di un programma, di’ in due o tre frasi che cosa mostra e che cosa conta.';
+const LOOKS = 'C’è un’immagine: rispondi alla domanda usando ciò che si vede davvero. Non trascriverla e non elencarne ogni parola, salvo che lo chieda; ciò che non si distingue, dillo.';
+/** «Analizza gli allegati.» è la frase messa dall'app quando si manda solo la foto. */
+const JUST_THE_PICTURE = /^(?:analizza (?:gli allegati|l['’]immagine|la foto|questa? \p{L}+)|(?:trascriv|legg|copia|digitalizz|riscriv|trasforma)\p{L}*\b[^?]*|)[.!…\s]*$/iu;
+/** «Perché il pane diventa duro?»: curiosità di tutti i giorni, non una lezione. */
+const WONDERS = /^(?:e |ma |scusa[,]? )?(?:perch[eé]|come mai|a cosa serv\p{L}+|cos['’]? ?[eè]|che cos['’]? ?[eè])(?![\p{L}])/iu;
 
 function conversationalGuidance(question, history = [], { picture = false } = {}) {
   const text = String(question || '').trim();
   const started = (Array.isArray(history) ? history : []).some((turn) => turn?.role === 'assistant' && String(turn.content || '').trim());
-  const signals = picture ? [READS_PAGE] : [];
+  const signals = picture ? [JUST_THE_PICTURE.test(text) ? READS_PAGE : LOOKS] : [];
   if (started && CONFIRMS.test(text)) signals.push('È una conferma breve: vale per l’ultima proposta concreta della conversazione, senza chiedere di ripetere e senza andare oltre quella proposta.');
   else if (started && CORRECTS.test(text)) signals.push('È una correzione: vale la nuova formulazione; conserva il resto e rispondi sul cambiamento, senza ricominciare da zero.');
   if (started && PERSISTS.test(text)) signals.push('È un problema persistente: la soluzione di prima non è bastata. Niente scuse: cambia strada, parti dalla causa e di’ come verificarlo.');
   const age = Number(FOR_CHILD.exec(text)?.[1] || 99);
-  if (age <= 12) signals.push(`La spiegazione è per chi ha ${age} anni: poche frasi corte, parole di tutti i giorni, un paragone con qualcosa che conosce già. Nessun termine scientifico e nessun nome di scienziato.`);
+  if (age <= 12 && TELLS_CHILD.test(text)) signals.push(`La spiegazione è per chi ha ${age} anni: poche frasi corte, parole di tutti i giorni, un paragone con qualcosa che conosce già. Nessun termine scientifico e nessun nome di scienziato.`);
+  else if (age <= 12) signals.push('Parla al genitore, non al bambino: consigli concreti da mettere in pratica, con parole semplici.');
+  if (ASKS_ABILITIES.test(text) && text.length <= 120) signals.push('Lo chiede una persona qualunque: in parole di tutti i giorni, quattro o cinque esempi di richieste che potrebbe farti davvero, una per riga e tra virgolette, di argomenti diversi. Nessun termine tecnico, nessun nome di formato o di comando. Chiudi invitando a provare.');
+  if (DECIDES.test(text)) signals.push('Chiede di scegliere. Prima riga: quale delle due e in quale caso, in modo netto. Poi le due o tre ragioni che pesano di più. Infine una sola domanda, quella che cambierebbe il consiglio. In tutto meno di 120 parole, senza titoli.');
   const excluded = EXCLUDES.exec(text)?.[1];
   if (excluded && text.length <= 400) signals.push(`Ha escluso «${excluded}»: non deve comparire in nessuna forma, nemmeno come frase di cortesia.`);
   if (TO_SEND.test(text) && !SEVERAL.test(text)) signals.push('Serve un testo da mandare: scrivine uno solo, pronto da copiare. Niente opzioni, titoli o commenti.');
   if (TITLES.test(text) && SUGGESTS.test(text)) signals.push('Consiglia al massimo tre titoli, solo quelli di cui conosci con certezza trama e autore. Scrivi il titolo originale; quello italiano soltanto se ne sei certo.');
   if (EXPLORES.test(text)) signals.push('Chiede proposte: poche, concrete e ad alto impatto, ognuna con il suo compromesso.');
   if (!picture && !(signals.length && started) && !EXPLORES.test(text) && text && text.length <= 180 && !ASKS_MORE.test(text) && !text.includes('```')) {
-    signals.push('Messaggio breve: rispondi subito, lungo quanto serve alla domanda e non di più. Niente titoli, conclusioni, emoji o elenchi, salvo che un confronto li renda più chiari.');
+    if (WONDERS.test(text) && !(age <= 12)) signals.push('È una curiosità: spiegala come a un amico a tavola. Parole che usano tutti, un’immagine concreta, al massimo novanta parole. Nessun nome scientifico di processi o sostanze, nemmeno tra parentesi o «detto tecnicamente», salvo quelli già scritti nella domanda.');
+    signals.push('Messaggio breve: rispondi subito, lungo quanto serve alla domanda e non di più. Niente titoli, conclusioni, emoji o elenchi, salvo che un confronto li renda più chiari. Se racconta qualcosa che gli pesa, riconoscilo in mezza frase prima di aiutare.');
   }
   return [...signals, RESPECT].join('\n');
 }

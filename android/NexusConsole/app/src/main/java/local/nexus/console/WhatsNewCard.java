@@ -16,7 +16,7 @@ import java.util.Arrays;
 
 /**
  * Novità della versione: una scheda in cima alla Panoramica, solo alla prima apertura dopo un
- * aggiornamento. Si chiude con «Ho capito»; poi le note si rileggono dalla scheda Versioni, in fondo alla Panoramica.
+ * aggiornamento. Si chiude con la spunta; poi le note si rileggono dalla scheda Versioni, in fondo alla Panoramica.
  * Le note sono testo fisso nel codice: nessun dato dal server, nessuna rete.
  */
 final class WhatsNewCard {
@@ -24,15 +24,15 @@ final class WhatsNewCard {
 
     /** Note della versione corrente (2-3 righe brevi, al massimo). */
     static final String[] NOTES = {
-        "Ogni stato ha il suo segno, senza parole",
-        "Fuori casa, con la VPN accesa, vedi se il PC è spento"
+        "Solo segni e valori: un tocco e compare il nome",
+        "Le sezioni sono icone, e sul polso le pagine respirano"
     };
 
     /**
      * Versione ritratta in `novita_prima` e `novita_dopo`: la stessa schermata senza e con la novità. Se non è quella
      * installata le immagini racconterebbero altro, e la scheda torna alle righe scritte.
      */
-    static final String PICTURED = "1.143.0";
+    static final String PICTURED = "1.144.0";
     /** Punto delle immagini, da sinistra, dove comincia ciò che è cambiato. */
     private static final float CHANGE_AT = .5f;
 
@@ -78,7 +78,8 @@ final class WhatsNewCard {
         LinearLayout.LayoutParams story = new LinearLayout.LayoutParams(-1, -2);
         if (pictures != null) story.topMargin = ui.dp(12);
         card.addView(pictures == null ? list(ui, Arrays.asList(NOTES), 14) : pictures, story);
-        Button done = ui.button("Ho capito", false, false);
+        Button done = ui.symbol("ok", NexusUi.ACCENT, true);
+        done.setContentDescription("Ho capito");
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(14);
         card.addView(done, params);

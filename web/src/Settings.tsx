@@ -27,7 +27,7 @@ const DesktopSection = lazy(__DESKTOP_UI__
 
 /** AGPL §13: chi usa il servizio in rete deve poter raggiungere il codice sorgente corrispondente. */
 export const SOURCE_URL = 'https://github.com/lapob/nexus-ai';
-export const LEGAL_LINKS: ReadonlyArray<{ href: string; label: string; icon: IconName }> = [
+const LEGAL_LINKS: ReadonlyArray<{ href: string; label: string; icon: IconName }> = [
   { href: SOURCE_URL, label: 'Codice sorgente', icon: 'code' },
   { href: `${SOURCE_URL}/blob/main/LICENSE`, label: 'Licenza AGPL-3.0', icon: 'scale' },
   { href: `${SOURCE_URL}/blob/main/THIRD_PARTY_NOTICES.md`, label: 'Licenze di terze parti', icon: 'list' },
@@ -62,10 +62,10 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
   );
 }
 
-function Row({ title, children }: { title: string; children: ReactNode }) {
+function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <div className="settings-row">
-      <div className="settings-row-text"><span>{title}</span></div>
+      <div className="settings-row-text"><span>{title}</span>{hint && <small>{hint}</small>}</div>
       <div className="settings-row-control">{children}</div>
     </div>
   );
@@ -131,9 +131,9 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
   const body: Record<Section, ReactNode> = {
     general: (
       <>
-        <Row title="Lunghezza delle risposte"><Segmented label="Lunghezza delle risposte" value={preferences.responseStyle} onChange={(value) => set({ responseStyle: value })} options={[['concise', 'Concise'], ['natural', 'Naturali'], ['detailed', 'Dettagliate']]} /></Row>
-        <Row title="Tono"><Segmented label="Tono" value={preferences.tone} onChange={(value) => set({ tone: value })} options={[['neutral', 'Equilibrato'], ['warm', 'Caloroso'], ['direct', 'Diretto']]} /></Row>
-        <Row title="Lingua delle risposte"><Segmented label="Lingua" value={preferences.responseLanguage} onChange={(value) => set({ responseLanguage: value })} options={[['auto', 'Auto'], ['it', 'IT'], ['en', 'EN'], ['es', 'ES'], ['fr', 'FR'], ['de', 'DE']]} /></Row>
+        <Row title="Lunghezza delle risposte" hint="Quanto si dilunga quando risponde."><Segmented label="Lunghezza delle risposte" value={preferences.responseStyle} onChange={(value) => set({ responseStyle: value })} options={[['concise', 'Concise'], ['natural', 'Naturali'], ['detailed', 'Dettagliate']]} /></Row>
+        <Row title="Tono" hint="Il modo in cui ti parla."><Segmented label="Tono" value={preferences.tone} onChange={(value) => set({ tone: value })} options={[['neutral', 'Equilibrato'], ['warm', 'Caloroso'], ['direct', 'Diretto']]} /></Row>
+        <Row title="Lingua delle risposte" hint="Auto: la lingua in cui scrivi."><Segmented label="Lingua" value={preferences.responseLanguage} onChange={(value) => set({ responseLanguage: value })} options={[['auto', 'Auto'], ['it', 'IT'], ['en', 'EN'], ['es', 'ES'], ['fr', 'FR'], ['de', 'DE']]} /></Row>
       </>
     ),
     appearance: (
@@ -146,26 +146,26 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
             ))}
           </div>
         </Row>
-        <Row title="Animazioni">
+        <Row title="Animazioni" hint="Auto: come nel tuo dispositivo.">
           <Segmented label="Animazioni" value={look.motion} onChange={(value) => setAppearance({ motion: value })} options={[['auto', 'Auto'], ['full', 'Complete'], ['reduced', 'Ridotte']]} />
         </Row>
-        <Row title="Prestazioni">
+        <Row title="Prestazioni" hint="Auto: si alleggerisce da sola quando serve.">
           <Segmented label="Prestazioni" value={look.power} onChange={(value) => setAppearance({ power: value })} options={[['auto', 'Auto'], ['max', 'Massime'], ['saver', 'Risparmio']]} />
         </Row>
         <Row title="Dimensione del testo">
           <Segmented label="Dimensione del testo" value={look.text} onChange={(value) => setAppearance({ text: value })} options={[['small', 'Piccolo'], ['normal', 'Normale'], ['large', 'Grande']]} />
         </Row>
-        <Row title="Densità">
+        <Row title="Densità" hint="Quante chat vedi insieme nell’elenco.">
           <Segmented label="Densità" value={look.density} onChange={(value) => setAppearance({ density: value })} options={[['comfortable', 'Comoda'], ['compact', 'Compatta']]} />
         </Row>
-        <Row title="Nexo">
+        <Row title="Nexo" hint="Il compagno animato: trascinalo dove vuoi.">
           <Segmented label="Nexo" value={look.companion} onChange={(value) => setAppearance({ companion: value })} options={[['on', 'Visibile'], ['off', 'Nascosto']]} />
         </Row>
       </>
     ),
     voice: (
       <>
-        <Row title="Microfono"><MicrophonePicker /></Row>
+        <Row title="Microfono" hint="Per dettare e parlare."><MicrophonePicker /></Row>
         {desktopBridge && <Suspense fallback={null}><DesktopSection section="voice" notify={notify} /></Suspense>}
         <p className="settings-note">L’audio serve solo a trascrivere la richiesta e non viene conservato.</p>
       </>
@@ -179,10 +179,10 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
     data: (
       <>
         <div className="settings-callout"><Icon name="shield" size={18} /><p>{where}</p></div>
-        <Row title="Esporta le conversazioni">
+        <Row title="Esporta le conversazioni" hint="Una copia di chat e progetti, da tenere.">
           <button type="button" className="settings-button" onClick={exportConversations} disabled={!count}><Icon name="download" size={16} />Esporta</button>
         </Row>
-        <Row title="Cancella dati locali">
+        <Row title="Cancella dati locali" hint="Elimina chat e progetti da questo dispositivo.">
           <button type="button" className="settings-button danger-button" onClick={async () => {
             if (!await confirmDialog({ title: 'Cancellare tutte le conversazioni?', message: 'Le conversazioni salvate su questo dispositivo verranno eliminate. L’operazione non si può annullare.', confirmLabel: 'Cancella tutto', tone: 'danger' })) return;
             // Prima si chiude la finestra, poi le conversazioni escono in fila: si vede che cosa è stato cancellato.
@@ -204,7 +204,7 @@ export function Settings({ preferences, onClose, onCleared, notify, initialSecti
     ),
     about: (
       <>
-        <div className="settings-about"><strong>NexusNXS AI</strong></div>
+        <div className="settings-about"><strong>NexusNXS AI</strong><span>Un’intelligenza artificiale libera: puoi usarla, studiarla, modificarla e ridistribuirla. Può sbagliare: controlla le cose importanti.</span></div>
         <nav className="legal-links" aria-label="Informazioni legali e open source">
           {LEGAL_LINKS.map((link) => (
             <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer"><Icon name={link.icon} size={16} /><span>{link.label}</span></a>

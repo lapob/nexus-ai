@@ -68,4 +68,4 @@ function siteIcons(sources, { onIcon, anywhere = false, signal, read } = {}) {
   return Promise.all([...hosts].slice(0, 8).map(async (host) => { const icon = await siteIcon(host, { signal: limit, allows, read }); if (icon) onIcon(host, icon); }));
 }
 
-module.exports = { declaredIcons, iconMime, siteIcon, siteIcons };
+module.exports = { declaredIcons, iconMime, siteIcons };

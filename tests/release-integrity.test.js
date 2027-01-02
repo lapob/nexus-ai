@@ -14,10 +14,11 @@ const {
   signatureEnvelope,
   verifyArtifactRecords,
   verifyElectronUpdateManifest,
-  verifyRemoteReleaseManifest,
   verifyRemoteUpdateManifestText,
-  verifySignatureEnvelope
+  verifySignatureEnvelope,
+  verifyRemoteReleaseFeed
 } = require('../src/security/release-integrity');
+const verifyRemoteReleaseManifest = async (options) => (await verifyRemoteReleaseFeed(options)).manifest;
 
 function signingKeys() {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');

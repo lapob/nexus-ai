@@ -128,4 +128,4 @@ class DeviceAdmission {
 
 // #endregion
 
-module.exports = { DeviceAdmission, readAdmissionRequest, writeAdmissionDecision, REQUEST_MS };
+module.exports = { DeviceAdmission, readAdmissionRequest, writeAdmissionDecision };

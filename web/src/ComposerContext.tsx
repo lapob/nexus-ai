@@ -89,11 +89,11 @@ function ProjectPicker({ notify, onEditProject }: { notify: (text: string) => vo
   };
   return (
     <MenuChip label={current ? `Progetto: ${current.name}` : 'Scegli un progetto'} title="Progetto della conversazione"
-      icon={current ? 'folder' : 'compose'} chip={current && <span>{current.name}</span>}>
+      icon="folder" chip={current && <span>{current.name}</span>}>
       {(close) => (
         <>
           <p className="code-env-title">{started ? 'Sposta la conversazione' : 'Dove nasce la conversazione'}</p>
-          <Choice icon="compose" title="Nessun progetto" checked={!current} onPick={() => { pick(null); close(); }} />
+          <Choice icon="close" title="Nessun progetto" checked={!current} onPick={() => { pick(null); close(); }} />
           <div className="context-menu-list">
             {projects.slice(0, 12).map((project) => (
               <Choice key={project.id} icon="folder" title={project.name} checked={current?.id === project.id} onPick={() => { pick(project.id); close(); }}

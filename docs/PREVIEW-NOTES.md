@@ -1,3 +1,11 @@
+### NexusNXS 0.3.95 (2 gennaio 2027)
+
+- **Dalla foto al testo**: fotografi una pagina scritta a mano, una lavagna o uno scontrino e diventa testo ordinato, nello stesso ordine della pagina. Dove non si legge, te lo dice.
+- **Parla più semplice**: le curiosità te le spiega come a un amico, e quando devi scegliere ti dice subito quale strada prenderebbe.
+- **Una prima pagina più leggera**: un saluto, dove scrivere e pochi temi. Gli esempi compaiono quando ne tocchi uno.
+
+L'app installata si aggiorna da sola. È una versione di anteprima: l'installer non ha ancora una firma commerciale, quindi Windows può mostrare un avviso SmartScreen. Controlla l'impronta in `CHECKSUMS.sha256`.
+
 ### NexusNXS 0.3.94 (1 gennaio 2027)
 
 - Risposte più precise: lettere e parole al contrario senza errori, spiegazioni su misura per i bambini, un solo testo quando serve un messaggio da mandare.

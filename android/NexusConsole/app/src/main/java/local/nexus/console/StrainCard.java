@@ -23,7 +23,7 @@ import java.util.List;
 
 /**
  * Quanto è sotto sforzo il PC, in un segno: l'anello si riempie, cambia tinta e batte solo quando il carico è alto. Accanto chi
- * pesa di più; un tocco fa uscire «Chiudi» e i due che lo seguono.
+ * pesa di più; un tocco fa uscire la croce per chiuderlo e i due che lo seguono.
  */
 final class StrainCard {
     private static final int ROWS = 3;
@@ -99,11 +99,10 @@ final class StrainCard {
         values[index] = line(13, NexusUi.MUTED);
         values[index].setFontFeatureSettings("tnum");
         row.addView(values[index], new LinearLayout.LayoutParams(-2, -2));
-        Button close = closes[index] = ui.button("Chiudi", false, false);
+        Button close = closes[index] = ui.symbol("close", NexusUi.MUTED, false);
         close.setTag("strain-close:" + index);
-        close.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
         close.setOnClickListener(view -> close(index));
-        row.addView(close, ui.spaced(-2, -2, 0, 10));
+        row.addView(close, ui.spaced(ui.dp(48), ui.dp(48), 0, 10));
     }
 
     View view() { return box; }
@@ -141,7 +140,7 @@ final class StrainCard {
         box.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
         if (shown.isEmpty()) return;
         if (fold.isOpen()) most = Math.max(most, shown.size());
-        // Dove non c'è posto per tutto, accanto a «Chiudi» conta il nome.
+        // Dove non c'è posto per tutto, accanto alla croce conta il nome.
         boolean tight = box.getWidth() > 0 && box.getWidth() < ui.dp(340) * ui.context().getResources().getConfiguration().fontScale;
         for (int index = 0; index < ROWS; index++) {
             HeavyPrograms.Program program = index < shown.size() ? shown.get(index) : null;
@@ -156,15 +155,15 @@ final class StrainCard {
             values[index].setVisibility(tight && !id.isEmpty() && fold.isOpen() ? View.GONE : View.VISIBLE);
             offer(closes[index], !id.isEmpty() && (index > 0 || fold.isOpen()));
             closes[index].setEnabled(!leaving);
-            closes[index].setSelected(id.equals(asking) && !id.isEmpty());
-            String label = !id.isEmpty() && id.equals(asking) ? "Conferma" : "Chiudi";
-            if (!label.contentEquals(closes[index].getText())) ui.motion().reword(closes[index], label);
-            closes[index].setContentDescription(label + " " + program.name + " sul PC");
+            boolean sure = !id.isEmpty() && id.equals(asking);
+            if (sure != closes[index].isSelected()) ui.dressSymbol(closes[index], sure ? "ok" : "close", sure ? NexusUi.DANGER_TEXT : NexusUi.MUTED, sure);
+            closes[index].setSelected(sure);
+            closes[index].setContentDescription((sure ? "Conferma" : "Chiudi") + " " + program.name + " sul PC");
         }
         box.setContentDescription("Carico del PC " + LoadTone.words(strain) + ". Pesa di più " + shown.get(0).name + ", " + shown.get(0).value + (fold.isOpen() ? ". Tocca per chiudere l'elenco" : ". Tocca per vedere gli altri"));
     }
 
-    /** «Chiudi» esce insieme alle righe, non di colpo. */
+    /** La croce esce insieme alle righe, non di colpo. */
     private void offer(View close, boolean wanted) {
         if (wanted == (close.getVisibility() == View.VISIBLE)) return;
         close.setVisibility(wanted ? View.VISIBLE : View.GONE);

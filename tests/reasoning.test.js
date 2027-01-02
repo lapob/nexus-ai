@@ -98,13 +98,26 @@ test('adatta il dialogo a conferme, correzioni e problemi persistenti', () => {
   assert.match(conversationalGuidance('Suggerisci altri miglioramenti', history), /alto impatto/i);
 });
 
+test('parla al genitore, a chi arriva adesso e a chi deve scegliere', () => {
+  assert.match(conversationalGuidance('mio figlio di 9 anni ha paura del buio, consigli?'), /Parla al genitore/);
+  assert.match(conversationalGuidance('spiega i vulcani a mia figlia di 7 anni'), /per chi ha 7 anni/);
+  assert.doesNotMatch(conversationalGuidance('ho un nipote di 30 anni, che gli regalo?'), /genitore|per chi ha/);
+  for (const text of ['ciao! cosa sai fare?', 'come posso usarti?']) assert.match(conversationalGuidance(text), /Nessun termine tecnico/, text);
+  assert.doesNotMatch(conversationalGuidance('cosa puoi dirmi di Roma?'), /Nessun termine tecnico/);
+  for (const text of ['consigliami se comprare casa o restare in affitto', 'mi conviene il diesel o il benzina?', 'è meglio Python o Java per iniziare?']) assert.match(conversationalGuidance(text), /Chiede di scegliere/, text);
+  assert.doesNotMatch(conversationalGuidance('oggi sto meglio, grazie'), /Chiede di scegliere/);
+});
+
 test('una foto di parole diventa testo, senza inventare e senza chiedere un comando', () => {
   const guide = conversationalGuidance('Analizza gli allegati.', [], { picture: true });
   assert.match(guide, /trascrivilo tutto nell’ordine della pagina/);
   assert.match(guide, /non si legge scrivi \[\?\]/);
-  assert.match(guide, /domanda precisa, rispondi a quella/);
+  assert.match(guide, /schermata di un programma, di’ in due o tre frasi/);
   assert.doesNotMatch(conversationalGuidance('trascrivi', [], { picture: true }), /Messaggio breve/, 'una pagina intera non va accorciata');
   assert.doesNotMatch(conversationalGuidance('ciao'), /immagine/);
+  assert.match(conversationalGuidance('quanto è il totale?', [], { picture: true }), /Non trascriverla/);
+  assert.match(conversationalGuidance('', [], { picture: true }), /trascrivilo tutto/);
+  assert.match(conversationalGuidance('perché il pane diventa duro?'), /come a un amico a tavola/);
   // Ogni via per allegare una foto passa dallo stesso segno nel contesto.
   const source = require('node:fs').readFileSync(require.resolve('../src/application/register-ipc.js'), 'utf8');
   assert.equal(source.match(/conversationalGuidance\(question, history, \{ picture \}\)/g).length, 2);

@@ -175,4 +175,4 @@ async function defaultFreeBytes(directory) {
 
 // #endregion
 
-module.exports = { CHUNK_BYTES, createFileExchange, safeFileName };
+module.exports = { createFileExchange, safeFileName };

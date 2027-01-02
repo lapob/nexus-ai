@@ -1,6 +1,6 @@
 /**
  * @module web/Sidebar
- * @description Orbita: la colonna di navigazione, sempre uguale. Soli segni: il nome compare passandoci sopra;
+ * @description Orbita: la colonna di navigazione, sempre uguale. Icone e nomi non si nascondono e non si riducono mai;
  * si apre e si chiude solo l'elenco delle chat, accanto. La colonna è una lastra dal bordo curvo: il bordo è l'orbita,
  * le voci ne seguono la curva e una cometa la percorre fino a quella attiva. Le icone vicine al puntatore si accendono in proporzione alla distanza.
  */
@@ -82,13 +82,13 @@ export function OrbitRail({ brand, listOpen, onToggleList, create, items, profil
         aria-label={listOpen ? 'Nascondi elenco (Ctrl+B)' : 'Mostra elenco (Ctrl+B)'} title={listOpen ? 'Nascondi elenco' : 'Mostra elenco'} onClick={onToggleList}>
         <img src={brand} alt="" width="24" height="24" /><Icon name="sidebar" />
       </button>
-      <button type="button" className="orbit-node orbit-create" data-id={create.id} aria-label={create.label} aria-keyshortcuts="Control+Shift+O" onClick={create.run} disabled={create.disabled}>
-        <span className="orbit-icon"><Icon name={create.icon} /></span>
+      <button type="button" className="orbit-node orbit-create" data-id={create.id} aria-keyshortcuts="Control+Shift+O" onClick={create.run} disabled={create.disabled}>
+        <span className="orbit-icon"><Icon name={create.icon} /></span><span className="orbit-label">{create.label}</span>
       </button>
       <div className="orbit-track" onPointerMove={near} onPointerLeave={(event) => lens(event.currentTarget, null)} onKeyDown={move}>
         {items.map((item) => (
-          <button key={item.id} type="button" className="orbit-node" data-id={item.id} aria-label={item.label} aria-current={item.active ? 'page' : undefined} disabled={item.disabled} onClick={item.run}>
-            <span className="orbit-icon"><Icon name={item.icon} /></span>
+          <button key={item.id} type="button" className="orbit-node" data-id={item.id} aria-current={item.active ? 'page' : undefined} disabled={item.disabled} onClick={item.run}>
+            <span className="orbit-icon"><Icon name={item.icon} /></span><span className="orbit-label">{item.label}</span>
           </button>
         ))}
       </div>

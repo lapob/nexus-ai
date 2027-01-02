@@ -143,7 +143,7 @@ function safeHref(value: string): string | null {
 }
 
 /** Inline: `codice`, **grassetto**, *corsivo*, $formula$, [testo](https://…) e URL nudi https. */
-export function renderInline(text: string, keyPrefix = 'i'): ReactNode[] {
+function renderInline(text: string, keyPrefix = 'i'): ReactNode[] {
   const nodes: ReactNode[] = [];
   const pattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(\$[^$\n]{1,200}\$)|(\[[^\]\n]{1,200}\]\((https:\/\/[^)\s]+)\))|(https:\/\/[^\s<>()\]]+)|(\[(\d{1,2}(?:\s*,\s*\d{1,2}){0,4})\](?!\())/g;
   let last = 0;

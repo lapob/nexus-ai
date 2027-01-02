@@ -10,7 +10,7 @@ import type { Conversation, Message } from './store.ts';
 const same = (a: Message, b: Message) => a.role === b.role && a.content === b.content;
 
 /** Quanti messaggi iniziali hanno in comune. */
-export function sharedLength(a: Message[], b: Message[]) {
+function sharedLength(a: Message[], b: Message[]) {
   const limit = Math.min(a.length, b.length);
   let at = 0;
   while (at < limit && same(a[at], b[at])) at += 1;

@@ -264,10 +264,6 @@ async function verifyRemoteReleaseFeed({ updateUrl, publicKey, keyId, channel, f
   }
 }
 
-async function verifyRemoteReleaseManifest(options) {
-  return (await verifyRemoteReleaseFeed(options)).manifest;
-}
-
 // #endregion
 
 module.exports = {
@@ -277,7 +273,6 @@ module.exports = {
   verifyArtifactRecords,
   verifyElectronUpdateManifest,
   verifyRemoteUpdateManifestText,
-  verifyRemoteReleaseManifest,
   verifyRemoteReleaseFeed,
   verifySignatureEnvelope
 };

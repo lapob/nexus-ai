@@ -39,7 +39,6 @@ public final class ControlWidget extends AppWidgetProvider {
         JSONObject cpu = snapshot.optJSONObject("cpu"), memory = snapshot.optJSONObject("memory"), activity = snapshot.optJSONObject("activity");
         prefs.edit()
             .putLong("at", now)
-            .putLong("seenAt", now)
             .putInt("ai", AiPower.state(snapshot))
             .putBoolean("online", true)
             .putInt("cpu", cpu == null ? -1 : (int) Math.round(cpu.optDouble("percent", -1)))
@@ -48,16 +47,6 @@ public final class ControlWidget extends AppWidgetProvider {
             .remove("image")
             .apply();
         refreshAll(context);
-    }
-
-    /** I valori dell'ultima lettura; vuoto se mai visti o più vecchi di due giorni. */
-    static String lastKnown(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        long seen = prefs.getLong("seenAt", 0L), age = System.currentTimeMillis() - seen;
-        if (seen <= 0L || age < 0L || age > 48 * 3_600_000L) return "";
-        // Nome e valore restano sulla stessa riga anche quando il testo va a capo.
-        return String.format(Locale.ITALIAN, "CPU\u00a0%s · GPU\u00a0%s · RAM\u00a0%s",
-            value(prefs.getInt("cpu", -1)), value(prefs.getInt("gpu", -1)), value(prefs.getInt("ram", -1)));
     }
 
     /** Server perso (varco offline): il widget lo dice invece di mostrare numeri vecchi come attuali. */

@@ -21,7 +21,7 @@ interface Job { text: string; owner: Unit; at: number }
 interface Unit { segments: Segment[]; parts: string[] }
 
 /** Parole da tradurre: numeri, simboli, indirizzi ed email restano come sono. */
-export const needsTranslation = (text: string) => /\p{L}/u.test(untag(text)) && !/^(?:https?:\/\/|www\.)\S+$|^[\w.+-]+@[\w.-]+$/i.test(untag(text).trim());
+const needsTranslation = (text: string) => /\p{L}/u.test(untag(text)) && !/^(?:https?:\/\/|www\.)\S+$|^[\w.+-]+@[\w.-]+$/i.test(untag(text).trim());
 
 /** Ciò che nessuna lingua cambia: indirizzi, email, sigle con cifre e nomi come «NexusNXS». */
 const FIXED = /https?:\/\/[^\s<>"»)]+|[\w.+-]+@[\w-]+\.[\w.-]+\w|\b(?=[\p{L}\d_-]*\p{L})(?=[\p{L}\d_-]*\d)[\p{L}\d]+(?:[-_][\p{L}\d]+)*\b|\b\p{Lu}?\p{Ll}+\p{Lu}[\p{L}\d]*\b/gu;
@@ -36,7 +36,7 @@ function contextFor(texts: string[], terms: Map<string, string>, tail: string): 
 }
 
 /** Un capoverso lunghissimo si divide fra una frase e l'altra. */
-export function splitLong(text: string, limit = LONGEST): string[] {
+function splitLong(text: string, limit = LONGEST): string[] {
   if (text.length <= limit) return [text];
   const parts = [''];
   for (const sentence of untag(text).match(/[^.!?。！？\n]+[.!?。！？\n]*\s*|[.!?。！？\n]+\s*/g) ?? [text]) {

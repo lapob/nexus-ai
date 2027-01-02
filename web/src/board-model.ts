@@ -19,8 +19,8 @@ export const BOARD_LIMITS = { nodes: 150, links: 400, note: 4_000, file: 20_000,
 export const NODE_SIZE: Record<BoardKind, { w: number; h: number }> = {
   note: { w: 260, h: 172 }, chat: { w: 280, h: 148 }, file: { w: 280, h: 148 }, image: { w: 260, h: 260 }
 };
-export const ZOOM = { min: 0.25, max: 2 };
-export const EMPTY_BOARD: BoardState = { nodes: [], links: [], view: { x: 0, y: 0, zoom: 1 } };
+const ZOOM = { min: 0.25, max: 2 };
+const EMPTY_BOARD: BoardState = { nodes: [], links: [], view: { x: 0, y: 0, zoom: 1 } };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const coordinate = (value: unknown) => clamp(Math.round(Number(value) || 0), -100_000, 100_000);

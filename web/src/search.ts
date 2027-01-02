@@ -27,7 +27,7 @@ export function stem(token: string): string {
 }
 
 /** Errori di battitura ammessi sulla radice: 1 da 4 lettere, 2 da 8 (scambi di lettere vicine inclusi). */
-export function typoBudget(term: string): number { return term.length >= 8 ? 2 : term.length >= 4 ? 1 : 0; }
+function typoBudget(term: string): number { return term.length >= 8 ? 2 : term.length >= 4 ? 1 : 0; }
 
 /** Distanza di modifica (Damerau ristretta) che si ferma appena supera `max`: costo trascurabile su parole brevi. */
 export function near(left: string, right: string, max: number): boolean {

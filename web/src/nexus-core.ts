@@ -187,7 +187,7 @@ export function pulseLift(radius: number, front: number, amp: number) {
 
 /** Colore del nucleo: ciano vivo con il server raggiungibile, ardesia più spenta quando non risponde. */
 export const CORE_TINT_ONLINE: readonly [number, number, number] = [0.29, 0.9, 0.91];
-export const CORE_TINT_OFFLINE: readonly [number, number, number] = [0.46, 0.55, 0.64];
+const CORE_TINT_OFFLINE: readonly [number, number, number] = [0.46, 0.55, 0.64];
 
 type Rgb = [number, number, number];
 

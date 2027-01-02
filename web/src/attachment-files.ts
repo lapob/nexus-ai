@@ -28,7 +28,7 @@ const IMAGE_MAX_SIDE = 2048;
 const IMAGE_TARGET_BYTES = 1_400_000;
 
 /** Riduce le foto del telefono (spesso 3–12 MB) a JPEG leggibile dal modello visivo; se non serve, restituisce il file. */
-export async function fitImage(file: File): Promise<File> {
+async function fitImage(file: File): Promise<File> {
   if (!IMAGE_TYPES.has(file.type) || typeof createImageBitmap !== 'function') return file;
   let bitmap: ImageBitmap;
   try { bitmap = await createImageBitmap(file); } catch { return file; }

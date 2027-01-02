@@ -10,7 +10,7 @@ export interface AttachmentLimits { maxCount: number; maxBytes: number }
 /** Ospiti pubblici: protezione del servizio condiviso. */
 export const GUEST_LIMITS: AttachmentLimits = { maxCount: 2, maxBytes: 1_500_000 };
 /** Proprietario dal telefono collegato: il corpo della richiesta privata arriva a 256 MiB (base64 ≈ +33%). */
-export const OWNER_LIMITS: AttachmentLimits = { maxCount: Number.POSITIVE_INFINITY, maxBytes: 190 * 1024 * 1024 };
+const OWNER_LIMITS: AttachmentLimits = { maxCount: Number.POSITIVE_INFINITY, maxBytes: 190 * 1024 * 1024 };
 
 export const limitsFor = (kind: string): AttachmentLimits => kind === 'paired' ? OWNER_LIMITS : GUEST_LIMITS;
 

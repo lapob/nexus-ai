@@ -147,7 +147,7 @@ function rename(id: string, title: string) {
  * Spazio Codice: come una sessione di codice di Claude, separata dalla chat. Il modello lavora da ingegnere del
  * software: piano breve, codice completo e verificabile, rischi e test, nessuna API inventata.
  */
-export const CODE_PREFACE = 'Spazio Codice di NexusNXS. Lavora come un ingegnere del software senior. Per compiti ampi apri con un piano di 2-4 punti. '
+const CODE_PREFACE = 'Spazio Codice di NexusNXS. Lavora come un ingegnere del software senior. Per compiti ampi apri con un piano di 2-4 punti. '
   + 'Scrivi codice completo e funzionante in blocchi con il linguaggio indicato e il nome del file quando serve; spiega in poche righe le scelte, '
   + 'segnala rischi, casi limite e come verificarlo (test o comandi). Non inventare API o pacchetti: se non sei sicuro, dillo. Rispondi in italiano.';
 
@@ -366,6 +366,7 @@ export function App() {
     const picked = CATEGORIES.find((item) => item.id === category);
     return picked ? sample(picked.prompts, 4).map((text) => ({ text, icon: picked.icon })) : [];
   }, [category]);
+  const newcomer = useStore((state) => !state.conversations.some((item) => item.messages.length));
   const hello = useMemo(() => greeting(), [roll]); // eslint-disable-line react-hooks/exhaustive-deps
   const [slashIndex, setSlashIndex] = useState(0);
   const slash = slashCommands?.matchSlash(draft) ?? null;
@@ -1155,7 +1156,7 @@ export function App() {
       <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-live-phase={livePhase ?? undefined} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-board={boardOpen} data-swap={swap?.to} data-swap-phase={swap?.phase} data-access={access} data-turn={turning}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           <OrbitRail brand={brandIcon} listOpen={compact || !sidebarHidden} onToggleList={compact ? () => setSidebarOpen(false) : toggleSidebar}
-            create={{ id: 'new', label: 'Nuova chat', icon: 'compose', run: startNew, disabled: generating }}
+            create={{ id: 'new', label: 'Nuova', icon: 'compose', run: startNew, disabled: generating }}
             items={[
               { id: 'chat', label: 'Chat', icon: 'chat', active: !page && shownWorkspace === 'chat', disabled: generating, run: () => openWorkspace('chat') },
               { id: 'code', label: 'Codice', icon: 'code', active: !page && shownWorkspace === 'code', disabled: generating, run: () => openWorkspace('code') },
@@ -1240,6 +1241,8 @@ export function App() {
                 <m.h2 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.2, 0, 0, 1] }}>
                   {hello} <span className="accent" data-core-breath="">{workspace === 'code' ? 'Cosa costruiamo?' : 'Cosa creiamo?'}</span>
                 </m.h2>
+                {/* A chi arriva la prima volta si dice che cosa può fare; dalla prima chat in poi la riga lascia il posto. */}
+                {newcomer && <m.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .15 }}>{workspace === 'code' ? 'Descrivi un’idea o incolla il codice: lo scrive, lo spiega e lo corregge.' : 'Chiedi quello che vuoi, allega una foto o un documento, crea un’immagine.'}</m.p>}
                 {!live && <div ref={composerSlotRef} className="composer-slot" aria-hidden="true" />}
                 {workspace !== 'code' && <div className="categories" role="group" aria-label="Categorie di suggerimenti">
                   {CATEGORIES.map((item) => (
@@ -1581,6 +1584,7 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
       )}
       {/* Su schermi bassi la lista scorre: deve restare raggiungibile da tastiera anche se vuota. */}
       <nav className="conversation-list" aria-label="Cronologia" tabIndex={0}>
+        {conversations.length === 0 && <p className="muted empty-list">{project ? 'Le chat aperte qui useranno istruzioni e file del progetto.' : 'Le tue chat appariranno qui.'}</p>}
         {groups.map((group) => (
           <section key={group.label} className="conversation-group" aria-label={group.label}>
             <h3>{group.label === 'Fissate' && <Icon name="pin" size={13} />}{group.label}</h3>
@@ -1640,7 +1644,7 @@ function ProfileMenu({ status, onSettings, onShortcuts }: { status: ServiceStatu
     <div className="profile" ref={root} onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)}>
       <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Profilo: ${who}, ${STATUS_LABEL[status]}`} title={who} onClick={() => setOpen((value) => !value)}>
         {/* Avatar-orbita: l'anello gira con lo stato del servizio, l'icona dice da dove stai usando NexusNXS. */}
-        <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={16} /></span>
+        <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={16} /></span><span className="orbit-label">Profilo</span>
       </button>
       <AnimatePresence>
         {open && (

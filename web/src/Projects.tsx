@@ -17,7 +17,7 @@ import { PROJECT_LIMITS, createProject, deleteProject, openProject, uid, updateP
 const TEXT_ACCEPT = 'text/*,.md,.csv,.tsv,.log,.json,.xml,.yaml,.yml,.js,.ts,.tsx,.jsx,.py,.java,.c,.cpp,.h,.cs,.go,.rs,.rb,.php,.html,.css,.sql,.sh,.ps1,.ini,.toml,.srt,.vtt,.tex';
 
 /** Legge solo file di testo, entro i limiti del progetto; gli errori sono già frasi per l'utente. */
-export async function readProjectFiles(files: File[], current: ProjectFile[]): Promise<{ accepted: ProjectFile[]; errors: string[] }> {
+async function readProjectFiles(files: File[], current: ProjectFile[]): Promise<{ accepted: ProjectFile[]; errors: string[] }> {
   const accepted: ProjectFile[] = [];
   const errors: string[] = [];
   let total = current.reduce((sum, file) => sum + file.text.length, 0);

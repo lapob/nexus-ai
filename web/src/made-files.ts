@@ -51,7 +51,7 @@ function sheet({ header, rows }: Table): string {
     rows.length > 3 ? `<autoFilter ref="A1:${end}"/>` : ''}</worksheet>`;
 }
 
-export async function excelFile(tables: Table[]): Promise<Blob> {
+async function excelFile(tables: Table[]): Promise<Blob> {
   const used = new Set<string>();
   const names = tables.map(({ title }, index) => {
     const base = plain(title).replace(/[\\/?*[\]:']/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 28) || `Foglio ${index + 1}`;
@@ -71,7 +71,7 @@ export async function excelFile(tables: Table[]): Promise<Blob> {
 }
 
 /** Le tabelle di una risposta, ognuna col titolo che la precede. */
-export function tablesOf(blocks: Block[]): Table[] {
+function tablesOf(blocks: Block[]): Table[] {
   let title = '';
   return blocks.flatMap((block) => {
     if (block.kind === 'heading') title = block.text;
@@ -83,13 +83,13 @@ export function tablesOf(blocks: Block[]): Table[] {
 }
 
 /** Un CSV non sa fare conti: al posto delle formule porta i risultati. */
-export const csvFile = ({ header, rows }: Table) => new Blob(['\ufeff' + [header, ...readableRows(rows)].map((row) => row.map((cell) => { const text = plain(cell); return /[;"\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; }).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+const csvFile = ({ header, rows }: Table) => new Blob(['\ufeff' + [header, ...readableRows(rows)].map((row) => row.map((cell) => { const text = plain(cell); return /[;"\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; }).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
 
 // #endregion
 
 // #region 02 — Word
 
-export async function wordFile(blocks: Block[]): Promise<Blob> {
+async function wordFile(blocks: Block[]): Promise<Blob> {
   const links: string[] = [];
   const run = (text: string, look = '') => text.split('\n').map((line, index) => `<w:r>${look ? `<w:rPr>${look}</w:rPr>` : ''}${index ? '<w:br/>' : ''}<w:t xml:space="preserve">${xml(line)}</w:t></w:r>`).join('');
   const inline = (text: string, look = ''): string => {

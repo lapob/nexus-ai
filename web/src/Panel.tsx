@@ -28,7 +28,7 @@ function SvgPreview({ text }: { text: string }) {
  * niente storage né accesso a questa pagina) caricato da un'origine separata con CSP senza rete.
  * Desktop: protocollo nexus-sandbox://, web: nexusnxs.com/sandbox. Il codice arriva solo via postMessage.
  */
-export const SANDBOX_URL = platform.kind === 'desktop' ? 'nexus-sandbox://run/v1' : 'https://nexusnxs.com/sandbox/v1';
+const SANDBOX_URL = platform.kind === 'desktop' ? 'nexus-sandbox://run/v1' : 'https://nexusnxs.com/sandbox/v1';
 function HtmlPreview({ text, width }: { text: string; width?: number }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');

@@ -65,7 +65,7 @@ export interface Platform {
 // #region Web
 
 /** Il contesto del progetto apre la cronologia come scambio iniziale: resta anche nelle chat lunghe. */
-export function withProject(history: Turn[], project: ProjectRef | null | undefined, budget: number, keep: number): Turn[] {
+function withProject(history: Turn[], project: ProjectRef | null | undefined, budget: number, keep: number): Turn[] {
   if (!project) return history.slice(-keep);
   return [{ role: 'user', content: project.context(budget) }, { role: 'assistant', content: project.name === 'Codice' ? 'Va bene: lavoro in modalità Codice.' : 'Va bene: seguo istruzioni e file del progetto.' }, ...history.slice(-(keep - 2))];
 }

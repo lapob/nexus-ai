@@ -15,7 +15,7 @@ export interface OpenDocument { segments: Segment[]; save(language: string): Pro
 
 export const TRANSLATABLE = /\.(?:docx|pptx|xlsx|odt|odp|ods|txt|md|srt|vtt|html?)$/i;
 export const TRANSLATE_ACCEPT = '.docx,.pptx,.xlsx,.odt,.odp,.ods,.txt,.md,.srt,.vtt,.html,.htm';
-export const MAX_DOCUMENT = 60 * 1024 * 1024;
+const MAX_DOCUMENT = 60 * 1024 * 1024;
 
 const printable = (value: string) => value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '');
 /** Gli spazi intorno restano quelli del documento: la traduzione riguarda solo le parole. */
