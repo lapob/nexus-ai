@@ -33,7 +33,8 @@ final class InboxSection {
     /** `blackBox` riempie il proprio spazio quando il server risponde. */
     void build(LinearLayout panel, Diagnosis diagnosis, JSONObject summary, java.util.function.Consumer<LinearLayout> blackBox) {
         nowSignature = securitySignature = "";
-        now = ui.group(panel, "Adesso");
+        now = ui.card();
+        panel.addView(now, new LinearLayout.LayoutParams(-1, -2));
         now.setTag("inbox-now");
         ui.settleTop(panel);
         ServerDay.attach(ui.slot(panel), ui);
@@ -59,7 +60,7 @@ final class InboxSection {
         nowSignature = signature.toString();
         now.removeAllViews();
         if (diagnosis.findings.isEmpty()) {
-            now.addView(row("ok", NexusUi.ACCENT, "Tutto regolare", diagnosis.checks + " controlli superati su PC, dischi, Windows, motore AI e sicurezza", null));
+            now.addView(row("ok", NexusUi.ACCENT, "Tutto regolare", "", null));
             return;
         }
         for (Diagnosis.Finding finding : diagnosis.findings) now.addView(row(finding.glyph,

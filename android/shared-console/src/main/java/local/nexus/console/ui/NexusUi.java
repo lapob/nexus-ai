@@ -254,14 +254,16 @@ public final class NexusUi {
         button.setGravity(Gravity.CENTER);
     }
 
-    /** Scheda di sezione: simbolo sopra il nome, o accanto quando lo schermo è basso e largo. */
+    public static final int TAB_SIGN = 23;
+
+    /** Scheda di sezione: solo il simbolo, al centro. Il nome è nella descrizione. */
     public void decorateTab(Button tab, String glyph, int color) {
-        if (context.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) { decorateButton(tab, glyph, color); return; }
-        NexusGlyphDrawable icon = new NexusGlyphDrawable(motion, glyph, color, dp(21));
+        NexusGlyphDrawable icon = new NexusGlyphDrawable(motion, glyph, color, dp(TAB_SIGN));
         Drawable before = tab.getCompoundDrawables()[1];
         if (before instanceof NexusGlyphDrawable) icon.follow((NexusGlyphDrawable) before);
         tab.setCompoundDrawables(null, icon, null, null);
-        tab.setCompoundDrawablePadding(dp(4));
+        tab.setCompoundDrawablePadding(0);
+        tab.setTextSize(0);
         tab.setGravity(Gravity.CENTER);
     }
 
@@ -283,6 +285,13 @@ public final class NexusUi {
     public Button symbol(String glyph, int color, boolean lit) {
         Button button = button("", lit, false);
         dressSymbol(button, glyph, color, lit);
+        return button;
+    }
+
+    /** Lo stesso, per ciò che spegne. */
+    public Button dangerSymbol(String glyph) {
+        Button button = symbol(glyph, DANGER_TEXT, false);
+        button.setBackground(button("", false, true).getBackground());
         return button;
     }
 

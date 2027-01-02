@@ -65,6 +65,7 @@ final class PowerPanel {
         LinearLayout box;
         CommandKeyView light;
         TextView words;
+        boolean nameless;
         int lamp = -1;
         android.graphics.drawable.GradientDrawable surface;
         android.animation.ValueAnimator dye;
@@ -207,7 +208,6 @@ final class PowerPanel {
             @Override public void point(int index) {
                 if (index >= 0) PowerTouch.point(order[index].part);
                 links.aim(index);
-                core.setCaption(index < 0 ? "Scorri" : order[index] == ai ? "AI" : order[index] == research ? "Web" : "Immagini");
             }
 
             @Override public void end(int index) {
@@ -245,11 +245,12 @@ final class PowerPanel {
         });
         part.light = new CommandKeyView(ui, ui.dp(58)).set(glyph, "", false, true).asLight();
         box.addView(part.light, new LinearLayout.LayoutParams(-2, -2));
-        TextView words = ui.bold(ui.text(name, !stacked && ui.context().getResources().getConfiguration().fontScale > 1.15f ? 13 : 14, NexusUi.TEXT));
+        TextView words = ui.bold(ui.text(stacked ? name : "", !stacked && ui.context().getResources().getConfiguration().fontScale > 1.15f ? 13 : 14, NexusUi.TEXT));
         words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         words.setSingleLine(true);
         words.setEllipsize(TextUtils.TruncateAt.END);
         part.name = name;
+        part.nameless = !stacked;
         part.words = words;
         words.setPadding(stacked ? ui.dp(14) : 0, stacked ? 0 : ui.dp(8), 0, 0);
         box.addView(words, stacked ? new LinearLayout.LayoutParams(0, -2, 1) : new LinearLayout.LayoutParams(-2, -2));
@@ -412,7 +413,7 @@ final class PowerPanel {
 
     /** `text` prende il posto del nome solo quando c'è da sapere qualcosa che la luce non dice. `busy`: aspetta il PC, quindi non risponde al tocco ma non sbiadisce. */
     private void show(Module part, int lamp, String text, int color, boolean usable, boolean busy) {
-        String shown = text != null ? text : part.name, spoken = text != null ? text : lamp == MOVING ? "sta cambiando" : lamp == ON ? part.on : part.off;
+        String shown = text != null ? text : part.nameless ? "" : part.name, spoken = text != null ? text : lamp == MOVING ? "sta cambiando" : lamp == ON ? part.on : part.off;
         if (part.lamp != lamp) {
             part.lamp = lamp;
             part.light.lamps(lamp);
@@ -422,6 +423,7 @@ final class PowerPanel {
         }
         pace(part.light, part);
         if (!shown.contentEquals(part.words.getText())) part.words.setText(shown);
+        part.words.setVisibility(shown.isEmpty() ? View.GONE : View.VISIBLE);
         part.words.setTextColor(color);
         part.box.setContentDescription(part.label + (PublicAccess.viewing ? " per gli altri, " : ", ") + spoken);
         boolean enabled = usable && lamp != MOVING;
@@ -482,7 +484,7 @@ final class PowerPanel {
         if (withImages) core.lamps(ai.lamp, pictures, web); else core.lamps(ai.lamp, web);
         if (withImages) pace(core, ai, images, research); else pace(core, ai, research);
         links.states(ai.lamp, pictures, web);
-        if (!core.aiming()) core.setCaption(waits && rising ? PcPower.span(AllPower.elapsedMs()) : live || waits && asked ? "Chiudi" : "Apri");
+        if (!core.aiming()) core.setCaption(waits && rising ? PcPower.span(AllPower.elapsedMs()) : "");
         core.setEnabled(aiState != AiPower.UNKNOWN);
         core.hold(waits);
         heart.setMood(waits ? WARM : live ? NexusUi.ACCENT : NexusUi.MUTED, waits ? ControlCoreView.ENERGY_RESPONDING : live ? ControlCoreView.ENERGY_LISTENING : ControlCoreView.ENERGY_IDLE, waits || live ? 1f : .1f, heart.isShown());
@@ -499,7 +501,7 @@ final class PowerPanel {
         if (withImages) core.lamps(ai.lamp, images.lamp, research.lamp); else core.lamps(ai.lamp, research.lamp);
         if (withImages) pace(core, ai, images, research); else pace(core, ai, research);
         links.states(ai.lamp, images.lamp, research.lamp);
-        if (!core.aiming()) core.setCaption(moving ? PcPower.span(AllPower.elapsedMs()) : unknown ? "" : on ? "Spegni" : "Accendi");
+        if (!core.aiming()) core.setCaption(moving ? PcPower.span(AllPower.elapsedMs()) : "");
         core.setEnabled(!moving && !unknown && aiState != AiPower.BUSY);
         core.hold(moving || aiState == AiPower.BUSY);
         boolean waits = moving || ai.lamp == MOVING;

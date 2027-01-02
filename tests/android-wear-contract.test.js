@@ -346,7 +346,8 @@ test('le icone delle app sono sempre quelle vere: pronte dall’avvio, mai un se
 
 test('orologio: il nucleo comanda tutto o una parte, e spegnere l’AI chiede sempre conferma', () => {
   const pages = watchFile('WatchPages.java'), activity = watchFile('WatchActivity.java');
-  for (const label of ['"AI"', '"Web"', '"Immagini"']) assert.ok(pages.includes(`= named(${label === '"AI"' ? 'engine' : label === '"Web"' ? 'search' : 'images'}, ${label})`), label);
+  for (const part of ['engine', 'search', 'images']) assert.match(pages, new RegExp(`place\\(page, ${part}, size`), part);
+  assert.doesNotMatch(pages, /"Immagini", size/, 'le parti si riconoscono dal segno');
   const part = read('android/shared-console/src/main/java/local/nexus/console/PartPower.java');
   assert.match(part, /int next = waiting \? MOVING : on \? ON : OFF;/, 'la luce si accende solo quando il PC lo conferma');
   assert.match(part, /if \(begins \|\| shown == MOVING && now - movedAt < SEEN_MS\) next = MOVING;/, 'anche un cambio immediato si vede partire');

@@ -44,12 +44,12 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
 
     /** Dock della dashboard: Riavvia e Spegni portano sempre alla conferma. */
     LinearLayout powerActions() {
-        Button restart = ui.action("Riavvia PC", "restart", Color.rgb(142, 211, 211), false, false);
+        Button restart = ui.symbol("restart", Color.rgb(142, 211, 211), false);
         restart.setContentDescription("Riavvia il computer, dopo la conferma");
         restart.setOnClickListener(v -> planPower("restart"));
         // Appena il dito tocca il pulsante si prepara la sfida firmata: il piano arriva prima.
         armOnTouch(restart, "power-plan");
-        Button shutdown = ui.action("Spegni PC", "power", NexusUi.DANGER_TEXT, false, true);
+        Button shutdown = ui.dangerSymbol("power");
         shutdown.setContentDescription("Spegni il computer, dopo la conferma. Per la sola AI usa Spegni AI");
         shutdown.setOnClickListener(v -> planPower("shutdown"));
         armOnTouch(shutdown, "power-plan");
@@ -61,7 +61,10 @@ final class PowerConfirmations implements ServiceControls, CarePanel.Restore {
             if (!ControlAsk.showPrompt(ui.context())) Notice.show(ui.context(), "Notifiche di Control spente");
             return true;
         });
-        return new CommandDock(ui, restart, assistant, shutdown);
+        LinearLayout dock = new LinearLayout(ui.context());
+        for (Button key : new Button[] { restart, assistant, shutdown }) dock.addView(key, ui.spaced(0, ui.dp(56), 1, key == restart ? 0 : 8));
+        for (Button key : new Button[] { restart, assistant, shutdown }) key.setPadding(0, ui.dp(17), 0, 0);
+        return dock;
     }
 
     /** Domanda passata dall’assistente: la stessa di quando si tocca il pulsante. */

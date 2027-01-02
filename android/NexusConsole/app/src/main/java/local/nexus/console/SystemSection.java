@@ -69,7 +69,6 @@ final class SystemSection {
             lightGuard(security.get());
         });
         steps.add(() -> {
-            openSource(board);
             if (loadAlert != null) ((LinearLayout.LayoutParams) board.getLayoutParams()).topMargin = ui.dp(12);
             ui.settleTop(system);
             rows.within(null);
@@ -127,9 +126,9 @@ final class SystemSection {
         }
     }
 
-    private void openSource(TopicBoard board) {
-        LinearLayout openSource = topic(board, "Open source", "Open source", "code", (topic, s) -> topic.say("AGPL-3.0", "")).card();
-        openSource.setTag("open-source");
+    /** Licenza e componenti: in fondo al centro notifiche, non tra i sensori. */
+    void openSource(LinearLayout panel) {
+        LinearLayout openSource = ui.group(panel, "Open source");
         openSource.addView(ui.infoRow("Licenza", PROJECT_LICENSE));
         openSource.addView(ui.infoRow("Componenti inclusi", THIRD_PARTY_SUMMARY));
         LinearLayout links = ui.buttons(openLink("Codice", "browser", SOURCE_URL), openLink("Licenze", "note", NOTICES_URL));
@@ -156,7 +155,7 @@ final class SystemSection {
         guard.light(calm ? NexusUi.ACCENT : InboxSection.WARM, calm ? "protetta" : "richiede attenzione");
         JSONArray devices = summary.optJSONArray("devices");
         int count = devices == null ? 0 : devices.length();
-        guard.say(count == 0 ? "" : String.valueOf(count), count == 0 ? "" : count == 1 ? "dispositivo" : "dispositivi");
+        guard.say(count == 0 ? "" : String.valueOf(count), "");
     }
     /** Protezioni di Windows, lette ogni mezz'ora: antivirus, firewall, avvio protetto e ultimo aggiornamento. */
     private void windowsProtection(LinearLayout card, LinearLayout more) {

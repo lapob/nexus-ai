@@ -65,7 +65,6 @@ final class WatchPages {
     private TextView clock, track, artist, level, uptime;
     private WatchWave wave;
     private WatchKey all, engine, search, images;
-    private View enginePart, searchPart, imagesPart;
     private boolean known;
     private final PartPower searchPower = new PartPower(PowerPace.RESEARCH), imagesPower = new PartPower(PowerPace.IMAGES);
     private LightLinksView links;
@@ -178,15 +177,15 @@ final class WatchPages {
         search.setOnClickListener(view -> { if (PublicAccess.viewing) allow(PublicAccess.SEARCH, search); else commands.toggleSearch(searchPower.ask(!search.isSelected())); });
         images = part("image");
         images.setOnClickListener(view -> { if (PublicAccess.viewing) allow(PublicAccess.IMAGES, images); else commands.toggleImages(imagesPower.ask(!images.isSelected())); });
-        place(page, enginePart = named(engine, "AI"), size, .205f, .6f, 0f);
-        place(page, searchPart = named(search, "Web"), size, .5f, .675f, 0f);
-        place(page, imagesPart = named(images, "Immagini"), size, .795f, .6f, 0f);
+        place(page, engine, size, .205f, .6f, 0f);
+        place(page, search, size, .5f, .675f, 0f);
+        place(page, images, size, .795f, .6f, 0f);
         for (WatchKey key : new WatchKey[] { engine, images, search }) links.link(all, key, false);
         aim();
         door = new WatchDoor(ui, size, this::turned);
         place(page, door, size, .5f, .866f, 0f);
         door.setVisibility(View.INVISIBLE);
-        for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.INVISIBLE);
+        for (View view : new View[] { links, all, engine, search, images }) view.setVisibility(View.INVISIBLE);
         turning.place(turn = PublicAccess.viewing ? 1f : 0f);
     }
 
@@ -205,7 +204,7 @@ final class WatchPages {
     }
 
     private void wave() {
-        View[] order = { enginePart, searchPart, imagesPart };
+        View[] order = { engine, search, images };
         for (int index = 0; index < order.length; index++) {
             float value = 1f - .08f * (float) Math.sin(Math.PI * Math.max(0f, Math.min(1f, turn * 1.5f - index * .25f)));
             order[index].setScaleX(value);
@@ -227,7 +226,7 @@ final class WatchPages {
 
     private void wake(String name) {
         if (name.equals(PublicAccess.SEARCH) && searchLamp == WatchKey.OFF) commands.toggleSearch(searchPower.ask(true));
-        if (name.equals(PublicAccess.IMAGES) && imagesLamp == WatchKey.OFF && imagesPart.getVisibility() == View.VISIBLE) commands.toggleImages(imagesPower.ask(true));
+        if (name.equals(PublicAccess.IMAGES) && imagesLamp == WatchKey.OFF && images.getVisibility() == View.VISIBLE) commands.toggleImages(imagesPower.ask(true));
     }
 
     /** Appena aperta si accende anche ciò che gli altri possono usare. */
@@ -239,14 +238,14 @@ final class WatchPages {
     private void unfold() {
         if (known) return;
         known = true;
-        for (View view : new View[] { links, all, enginePart, searchPart, imagesPart }) view.setVisibility(View.VISIBLE);
+        for (View view : new View[] { links, all, engine, search, images }) view.setVisibility(View.VISIBLE);
         grow();
     }
 
     /** Il tasto, poi le parti una dopo l'altra. */
     void grow() {
         if (!known || !ui.motion().enabled()) return;
-        View[] order = { all, enginePart, searchPart, imagesPart, door };
+        View[] order = { all, engine, search, images, door };
         for (int index = 0; index < order.length; index++) {
             order[index].setScaleX(.6f);
             order[index].setScaleY(.6f);
@@ -289,21 +288,6 @@ final class WatchPages {
     void turn(int step) { all.turn(step); }
 
     private WatchKey part(String glyph) { return new WatchKey(ui, Math.round(size * .195f)).set(glyph, "", false, true).lamps(WatchKey.OFF); }
-
-    private View named(WatchKey key, String label) {
-        LinearLayout column = new LinearLayout(ui.context());
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setGravity(Gravity.CENTER_HORIZONTAL);
-        column.addView(key, new LinearLayout.LayoutParams(-2, -2));
-        TextView words = line(11, NexusUi.MUTED, false);
-        words.setText(label);
-        words.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams params = ui.wrapBlock();
-        params.width = -2;
-        params.topMargin = ui.dp(1);
-        column.addView(words, params);
-        return column;
-    }
 
     /** Di chi è l'AI adesso; un server più vecchio non lo sa e allora non si mostra. */
     void access(JSONObject s) {
@@ -498,7 +482,7 @@ final class WatchPages {
         if (!others && !busy && (AiPower.canStart(ai) || AiPower.canStop(ai))) engine.setEnabled(true);
         light(search, others ? "Ricerca web per gli altri" : "Ricerca web", web, !busy && !"unknown".equals(research), busy);
         light(images, others ? "Immagini per gli altri" : "Immagini", pictures, !busy && ("on".equals(drawing) || "off".equals(drawing)), busy);
-        imagesPart.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
+        images.setVisibility(present ? View.VISIBLE : View.INVISIBLE);
         boolean asked = PublicAccess.shown(s), live = PublicAccess.live(s, ai), waits = others && brain == WatchKey.MOVING;
         if (present) all.lamps(brain, pictures, web); else all.lamps(brain, web);
         links.states(brain, pictures, web);
@@ -584,7 +568,7 @@ final class WatchPages {
     /** Quante parti del nucleo sono accese, in percentuale. */
     int lit() {
         int on = (engine.isSelected() ? 1 : 0) + (search.isSelected() ? 1 : 0) + (images.isSelected() ? 1 : 0);
-        return on * 100 / (imagesPart.getVisibility() == View.VISIBLE ? 3 : 2);
+        return on * 100 / (images.getVisibility() == View.VISIBLE ? 3 : 2);
     }
     int volume() { return volume; }
     boolean muted() { return muted; }

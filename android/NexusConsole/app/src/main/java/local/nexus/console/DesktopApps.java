@@ -186,7 +186,10 @@ final class DesktopApps {
         foot.addView(desk, new LinearLayout.LayoutParams(0, -1, 1));
         deskGlyph = "";
         openCard.addView(new ShakeSense(ui.context(), this::shaken));
-        closedHeading = heading("Da aprire");
+        // Solo aria tra le aperte e le altre: il nome resta per chi ascolta.
+        closedHeading = heading("");
+        closedHeading.setTextSize(0);
+        closedHeading.setContentDescription("Da aprire");
         closedGrid = grid(closedHeading);
         gamesHeading = heading("Giochi");
         gamesGrid = grid(gamesHeading);
@@ -583,10 +586,10 @@ final class DesktopApps {
 
     /** Titolo con il totale: quante app e quanta RAM, senza aprire altro. */
     private void summarize() {
-        String title = "Aperte sul PC", detail = "";
+        String title = "", detail = "";
         int megabytes = 0;
         for (String id : lastOpen) megabytes += memory.getOrDefault(id, 0);
-        if (!lastOpen.isEmpty()) detail = "   " + lastOpen.size() + " app" + (megabytes > 0 ? ", " + ram(megabytes).replace(" di RAM", "") : "");
+        if (!lastOpen.isEmpty()) { title = lastOpen.size() + " app"; detail = megabytes > 0 ? "   " + ram(megabytes).replace(" di RAM", "") : ""; }
         if (openHeading == null) return;
         showScreens();
         if ((title + detail).contentEquals(openHeading.getText())) return;
@@ -605,7 +608,7 @@ final class DesktopApps {
         int said = seen ? watched : -1;
         if (said == screensSaid && openHeading.getContentDescription() != null) return;
         screensSaid = said;
-        openHeading.setContentDescription(seen ? "Aperte sul PC. Stai lavorando sul monitor " + (watched + 1) + " di " + monitors : null);
+        openHeading.setContentDescription(seen ? "Aperte sul PC. Stai lavorando sul monitor " + (watched + 1) + " di " + monitors : "Aperte sul PC");
     }
 
     private static String ram(int megabytes) {
@@ -639,7 +642,7 @@ final class DesktopApps {
         private void rest() {
             button.removeCallbacks(calm);
             button.setSelected(false);
-            ui.motion().reword(button, "Chiudi " + ids.size() + " app");
+            ui.motion().reword(button, String.valueOf(ids.size()));
         }
 
         void offer(List<String> closable) {

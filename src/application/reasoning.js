@@ -21,10 +21,13 @@ const TITLES = /\b(?:film|serie|libr[oi]|romanz[oi]|canzon[ei])\b/iu;
 const SUGGESTS = /\b(?:consigli\p{L}*|suggeris\p{L}*|cosa (?:guardo|guardiamo|leggo))(?![\p{L}])/iu;
 const ASKS_MORE = /\b(?:approfond\w*|dettagliat\w*|complet\w*|esaustiv\w*|guida|passo\s+passo|elenca|confronta|analizza|spiega\s+bene|crea|scrivi|modifica|elimina|installa|esegui|progetta|implementa|debug|correggi)\b/iu;
 
-function conversationalGuidance(question, history = []) {
+/** Una foto di parole: si legge, non si descrive. Vale per quaderni, biglietti, lavagne e scontrini, senza doverlo chiedere. */
+const READS_PAGE = 'C’è un’immagine. Se mostra soprattutto testo, scritto a mano o stampato, e la richiesta non chiede altro, trascrivilo tutto nell’ordine della pagina: stessi titoli, elenchi, a capo, numeri, date e simboli. Comincia dal testo, senza premesse e senza commenti finali. Non correggere, non riassumere, non completare: dove una parola non si legge scrivi [?], dove sei incerto aggiungi (?). Se invece la richiesta fa una domanda precisa, rispondi a quella usando ciò che si vede.';
+
+function conversationalGuidance(question, history = [], { picture = false } = {}) {
   const text = String(question || '').trim();
   const started = (Array.isArray(history) ? history : []).some((turn) => turn?.role === 'assistant' && String(turn.content || '').trim());
-  const signals = [];
+  const signals = picture ? [READS_PAGE] : [];
   if (started && CONFIRMS.test(text)) signals.push('È una conferma breve: vale per l’ultima proposta concreta della conversazione, senza chiedere di ripetere e senza andare oltre quella proposta.');
   else if (started && CORRECTS.test(text)) signals.push('È una correzione: vale la nuova formulazione; conserva il resto e rispondi sul cambiamento, senza ricominciare da zero.');
   if (started && PERSISTS.test(text)) signals.push('È un problema persistente: la soluzione di prima non è bastata. Niente scuse: cambia strada, parti dalla causa e di’ come verificarlo.');
@@ -35,7 +38,7 @@ function conversationalGuidance(question, history = []) {
   if (TO_SEND.test(text) && !SEVERAL.test(text)) signals.push('Serve un testo da mandare: scrivine uno solo, pronto da copiare. Niente opzioni, titoli o commenti.');
   if (TITLES.test(text) && SUGGESTS.test(text)) signals.push('Consiglia al massimo tre titoli, solo quelli di cui conosci con certezza trama e autore. Scrivi il titolo originale; quello italiano soltanto se ne sei certo.');
   if (EXPLORES.test(text)) signals.push('Chiede proposte: poche, concrete e ad alto impatto, ognuna con il suo compromesso.');
-  if (!(signals.length && started) && !EXPLORES.test(text) && text && text.length <= 180 && !ASKS_MORE.test(text) && !text.includes('```')) {
+  if (!picture && !(signals.length && started) && !EXPLORES.test(text) && text && text.length <= 180 && !ASKS_MORE.test(text) && !text.includes('```')) {
     signals.push('Messaggio breve: rispondi subito, lungo quanto serve alla domanda e non di più. Niente titoli, conclusioni, emoji o elenchi, salvo che un confronto li renda più chiari.');
   }
   return [...signals, RESPECT].join('\n');

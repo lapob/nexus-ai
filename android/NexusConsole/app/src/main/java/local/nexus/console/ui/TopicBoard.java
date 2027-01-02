@@ -140,7 +140,7 @@ public final class TopicBoard extends ViewGroup {
         private final String title;
         private final FoldView fold;
         private final LevelRingView ring;
-        private final TextView value;
+        private final TextView name, value;
         private String said = "", mood = "", before = "";
         private LinearLayout card;
         private Runnable opened = () -> { };
@@ -159,8 +159,9 @@ public final class TopicBoard extends ViewGroup {
             words.setOrientation(VERTICAL);
             words.setPadding(ui.dp(11), 0, 0, 0);
             words.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            words.addView(line(ui.text(label, 12, NexusUi.MUTED)));
-            value = line(ui.medium(ui.text("", 15, NexusUi.TEXT)));
+            // Il nome si legge aprendo, o quando non c'è un valore: da chiuso bastano il segno e il numero.
+            words.addView(name = line(ui.text(label, 12, NexusUi.MUTED)));
+            value = line(ui.medium(ui.text("", 16, NexusUi.TEXT)));
             value.setVisibility(GONE);
             words.addView(value);
             addView(words, new LayoutParams(0, -2, 1));
@@ -209,6 +210,7 @@ public final class TopicBoard extends ViewGroup {
             said = next;
             value.setText(ui.counted(main, detail == null ? "" : detail));
             value.setVisibility(next.isEmpty() ? GONE : VISIBLE);
+            reveal();
             describe();
         }
 
@@ -258,8 +260,11 @@ public final class TopicBoard extends ViewGroup {
             if (open) opened.run();
         }
 
+        private void reveal() { name.setVisibility(fold.isOpen() || said.isEmpty() ? VISIBLE : GONE); }
+
         private void dress() {
             boolean open = fold.isOpen();
+            reveal();
             ring.setLit(open);
             setBackground(ui.pressable(open ? ui.withEdgeLight(ui.rounded(Color.rgb(8, 34, 36), 20, Color.argb(96, 75, 231, 233)), 20, true)
                 : ui.rounded(NexusUi.SURFACE, 20, Color.argb(26, 75, 231, 233)), Color.rgb(12, 44, 46), 20, false));

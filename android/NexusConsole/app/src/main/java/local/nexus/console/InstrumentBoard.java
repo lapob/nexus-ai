@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Quadro strumenti: un riquadro per componente con valore vivo, picco e curva dell'ultimo minuto, dati tecnici sotto.
+ * Quadro strumenti: un riquadro per componente con valore vivo e curva dell'ultimo minuto, dati tecnici sotto.
  * Un tocco apre la scheda completa in Sistema. Un sensore che manca non lascia uno zero finto: la voce non c'è.
  */
 final class InstrumentBoard {
@@ -44,7 +44,7 @@ final class InstrumentBoard {
         boolean sensor;
         Reading reading;
         Note note;
-        TextView value, peak, detail;
+        TextView value, detail;
         SparklineView chart;
     }
 
@@ -102,7 +102,6 @@ final class InstrumentBoard {
             int value = tile.reading.of(snapshot);
             // Un punto al secondo: due flussi insieme o una ricostruzione non accorciano il minuto.
             if (MetricHistory.record(tile.key, value)) tile.chart.add(value);
-            int peak = Math.round(MetricHistory.peak(tile.key));
             if (tile.rate) { set(tile.value, formatRate(value * 1024L)); tile.value.setTextColor(NexusUi.TEXT); }
             else {
                 ui.motion().countTo(tile.value, value, "%");
@@ -110,7 +109,6 @@ final class InstrumentBoard {
                 // La memoria video piena è normale con un modello caricato: colore d'allarme solo dove conta.
                 tile.value.setTextColor(value >= 90 && !"VRAM".equals(tile.key) ? NexusUi.DANGER : NexusUi.TEXT);
             }
-            showPeak(tile, tile.rate ? formatRate(peak * 1024L) : peak + "%");
             String note = tile.note.of(snapshot);
             set(tile.detail, note == null ? "" : note);
         }
@@ -135,17 +133,6 @@ final class InstrumentBoard {
         if ((view.getVisibility() == View.VISIBLE) == visible) return;
         view.setVisibility(visible ? View.VISIBLE : View.GONE);
         resized.run();
-    }
-
-    /** Il picco non spinge mai via il nome: se lo spazio è poco resta il solo valore, poi più niente. */
-    private void showPeak(Tile tile, String peak) {
-        LinearLayout head = (LinearLayout) tile.peak.getParent();
-        TextView label = (TextView) head.getChildAt(1);
-        float name = label.getPaint().measureText(tile.key) + label.getPaddingLeft() + label.getPaddingRight() + label.getLeft() + head.getPaddingRight() + ui.dp(10);
-        String full = "max " + peak;
-        float room = head.getWidth() == 0 ? Float.MAX_VALUE : head.getWidth() - name;
-        set(tile.peak, tile.peak.getPaint().measureText(full) <= room ? full : tile.peak.getPaint().measureText(peak) <= room ? peak : "");
-        tile.peak.setContentDescription("Picco " + peak);
     }
 
     // #region Riquadri
@@ -196,7 +183,7 @@ final class InstrumentBoard {
         name.setPadding(ui.dp(7), 0, ui.dp(6), 0);
         name.setMaxLines(1);
         head.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(right);
+        if (right != null) head.addView(right);
         return head;
     }
 
@@ -209,8 +196,7 @@ final class InstrumentBoard {
         tile.note = note;
         LinearLayout card = surface(group, "Tocca per la scheda completa");
         card.setTag("tile:" + key);
-        tile.peak = line(12, Color.rgb(113, 143, 144));
-        card.addView(heading(glyph, key, tile.peak));
+        card.addView(heading(glyph, key, null));
         tile.value = ui.bold(line(24, NexusUi.TEXT));
         tile.value.setPadding(0, ui.dp(2), 0, 0);
         card.addView(tile.value);
@@ -244,7 +230,7 @@ final class InstrumentBoard {
         LinearLayout card = surface("Corrente", "Tocca per vedere che cosa consuma");
         card.setTag("tile:Corrente");
         energyNow = ui.bold(line(15, NexusUi.TEXT));
-        card.addView(heading("energy", "Corrente", energyNow));
+        card.addView(heading("energy", "", energyNow));
         energyDetail = ui.text("", 12, NexusUi.MUTED);
         energyDetail.setPadding(0, ui.dp(5), 0, 0);
         card.addView(energyDetail);
@@ -280,13 +266,8 @@ final class InstrumentBoard {
         JSONArray models = runtime.optJSONArray("models");
         // Senza modelli in memoria non c'è altro da dire: lo stato accanto al nome basta.
         if (models == null || models.length() == 0) return "";
-        String first = SystemSection.measured(snapshot, "firstTokenP95Ms", true);
-        JSONObject service = snapshot.optJSONObject("nexusService");
-        int requests = service == null ? 0 : Formats.requestCount(service.optJSONObject("requests"));
-        String note = parts(SystemSection.runtimeModels(runtime),
-            // Numero e unità restano insieme: la «s» da sola a capo non si legge.
-            first == null ? null : "prima parola " + first.replace(' ', '\u00A0'), requests > 0 ? requests + (requests == 1 ? " richiesta" : " richieste") : null);
-        return note == null ? "" : note;
+        String note = SystemSection.runtimeModels(runtime);
+        return note == null || "Nessuno".equals(note) ? "" : note;
     }
 
     private static String energyNote(JSONObject power) {

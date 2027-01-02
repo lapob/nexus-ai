@@ -98,6 +98,18 @@ test('adatta il dialogo a conferme, correzioni e problemi persistenti', () => {
   assert.match(conversationalGuidance('Suggerisci altri miglioramenti', history), /alto impatto/i);
 });
 
+test('una foto di parole diventa testo, senza inventare e senza chiedere un comando', () => {
+  const guide = conversationalGuidance('Analizza gli allegati.', [], { picture: true });
+  assert.match(guide, /trascrivilo tutto nell’ordine della pagina/);
+  assert.match(guide, /non si legge scrivi \[\?\]/);
+  assert.match(guide, /domanda precisa, rispondi a quella/);
+  assert.doesNotMatch(conversationalGuidance('trascrivi', [], { picture: true }), /Messaggio breve/, 'una pagina intera non va accorciata');
+  assert.doesNotMatch(conversationalGuidance('ciao'), /immagine/);
+  // Ogni via per allegare una foto passa dallo stesso segno nel contesto.
+  const source = require('node:fs').readFileSync(require.resolve('../src/application/register-ipc.js'), 'utf8');
+  assert.equal(source.match(/conversationalGuidance\(question, history, \{ picture \}\)/g).length, 2);
+});
+
 test('una domanda informativa breve evita il formato enciclopedico decorativo', () => {
   const guidance = conversationalGuidance('Il Darién Gap');
   assert.match(guidance, /lungo quanto serve/i);

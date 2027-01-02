@@ -154,7 +154,7 @@ final class ExamPanel {
         }
         int score = best == null ? -1 : (int) Math.round(best.optDouble("score"));
         topic.level(score, 101);
-        topic.say(score < 0 ? "" : String.valueOf(score), score < 0 ? "" : "su 100");
+        topic.say(score < 0 ? "" : String.valueOf(score), "");
     }
     private String intro(JSONObject running, boolean measured) {
         if (running != null) return "In corso: " + running.optString("model") + ", prova " + Math.min(running.optInt("total"), running.optInt("done") + 1) + " di " + running.optInt("total");

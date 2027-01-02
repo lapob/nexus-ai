@@ -835,6 +835,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       logger.warn(research.emptyResults ? 'Ricerca web senza fonti verificabili.' : 'Ricerca web richiesta ma non disponibile.', { provider: research.provider, reason: research.policy.reason });
     }
     const researchDirective = buildPublicResearchPrompt(research.sources, research.unavailable && research.policy.level === 'required');
+    const picture = /^IMMAGINE(?: ALLEGATA)?: /m.test(attachmentContext || '');
     if (publicGuest) {
       const conversationHistory = compactConversationHistory(history, { tier: runtimeTuning.tier });
       const security = analyzeUntrustedContent([
@@ -855,7 +856,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
           ...conversationHistory,
           ...(researchDirective ? [{ role: 'system', content: researchDirective }] : []),
           { role: 'system', content: responseQualityDirective(question, { deep: mode === 'deep' }) },
-          { role: 'system', content: conversationalGuidance(question, history) },
+          { role: 'system', content: conversationalGuidance(question, history, { picture }) },
           { role: 'system', content: `${responseLanguageDirective(question, settings.personalization?.responseLanguage)}\n${conversationPreferenceDirective(settings.personalization)}` },
           { role: 'user', content: dated }
         ]
@@ -899,7 +900,7 @@ function registerIpcHandlers({ deviceNotificationPublisher = null, trustedRender
       ...memories.map((memory) => memory.content),
       recalled
     ]);
-    const dialogueDirective = conversationalGuidance(question, history);
+    const dialogueDirective = conversationalGuidance(question, history, { picture });
     assertActive();
     if (companion) {
       const moment = [currentDateDirective(), companionMoment({ ...companion, memory: memoryUpdate, memories: rememberedText(memories), recalled }), researchDirective, projectDirective].filter(Boolean).join('\n\n');

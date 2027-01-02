@@ -249,7 +249,7 @@ final class AudioSection implements AudioCommands.Listener {
             sorted.add(item);
         }
         boolean both = inUse > 1;
-        output.setText(used == null ? "Nessuna uscita" : "Uscita: " + Formats.audioOutput(used.optString("name")) + (both ? " +" + (inUse - 1) : ""));
+        output.setText(used == null ? "Nessuna uscita" : Formats.audioOutput(used.optString("name")) + (both ? " +" + (inUse - 1) : ""));
         LinearLayout body = outputs.body();
         body.removeAllViews();
         List<JSONObject> virtual = new ArrayList<>();

@@ -354,22 +354,19 @@ final class DashboardScreen {
 
         dashboardPanels.clear();
         dashboardTabs.clear();
-        // Cinque schede uguali, sempre tutte in vista: il simbolo sopra il nome, di lato quando lo schermo è basso.
+        // Cinque schede uguali, sempre tutte in vista: soli simboli.
+        int tall = compactHeader ? 44 : 52;
         strip = new TabStrip(ui);
         for (String name : SECTIONS) {
             LinearLayout panel = new LinearLayout(ui.context());
             panel.setOrientation(LinearLayout.VERTICAL);
             dashboardPanels.put(name, panel);
-            Button tab = ui.button(name, false, false);
-            tab.setPadding(ui.dp(2), ui.dp(compactHeader ? 6 : 9), ui.dp(2), ui.dp(compactHeader ? 6 : 8));
-            tab.setMaxLines(1);
-            // In dp: con caratteri di sistema molto grandi il nome si adatta alla scheda invece di tagliarsi.
-            float large = Math.min(1.3f, ui.context().getResources().getConfiguration().fontScale);
-            tab.setAutoSizeTextTypeUniformWithConfiguration(8, Math.round((compactHeader ? 14 : 13) * large), 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
-            if (!compactHeader) tab.setMinHeight(ui.dp(58));
+            Button tab = ui.button("", false, false);
+            tab.setPadding(0, ui.dp(tall - NexusUi.TAB_SIGN) / 2, 0, 0);
+            tab.setMinHeight(0);
             tab.setOnClickListener(v -> tab(name));
             dashboardTabs.put(name, tab);
-            strip.add(tab, dashboardGlyph(name), ui.dp(compactHeader ? 48 : 58));
+            strip.add(tab, dashboardGlyph(name), ui.dp(tall));
         }
         LinearLayout inboxPanel = new LinearLayout(ui.context());
         inboxPanel.setOrientation(LinearLayout.VERTICAL);
@@ -390,7 +387,7 @@ final class DashboardScreen {
         unbuilt.put(AUDIO, steps -> resources.attachAudio(dashboardPanels.get(AUDIO)));
         unbuilt.put(SYSTEM, steps -> system.build(dashboardPanels.get(SYSTEM), lastDashboardSnapshot, () -> security, steps));
         unbuilt.put("Nucleo", steps -> services.build(dashboardPanels.get("Nucleo"), lastDashboardSnapshot, steps));
-        unbuilt.put(INBOX, steps -> inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox));
+        unbuilt.put(INBOX, steps -> { inbox.build(inboxPanel, diagnosis, security, resources::attachBlackBox); system.openSource(inboxPanel); });
 
         show(dashboardSection, true);
         apps.applyDesktopControlState();
