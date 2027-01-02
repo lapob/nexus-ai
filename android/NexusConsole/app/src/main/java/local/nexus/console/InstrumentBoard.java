@@ -178,6 +178,12 @@ final class InstrumentBoard {
         icon.setImageDrawable(new NexusGlyphDrawable(ui.motion(), glyph, Color.rgb(140, 184, 186), ui.dp(16)));
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         head.addView(icon, new LinearLayout.LayoutParams(ui.dp(16), ui.dp(16)));
+        if (label.isEmpty()) {
+            // Il segno dice già che cos'è: il valore gli sta accanto, come negli altri riquadri.
+            right.setPadding(ui.dp(9), 0, 0, 0);
+            head.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
+            return head;
+        }
         TextView name = ui.text(label, 13, NexusUi.MUTED);
         name.setPadding(ui.dp(7), 0, ui.dp(6), 0);
         name.setMaxLines(1);
