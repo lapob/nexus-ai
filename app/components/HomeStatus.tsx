@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { liveStatus } from "../lib/live-status";
 
-const LABEL = { checking: "NexusNXS AI", online: "NexusNXS AI è online", paused: "NexusNXS AI non disponibile", offline: "NexusNXS AI non disponibile" } as const;
+const LABEL = { checking: "NexusNXS AI", online: "NexusNXS AI è online", offline: "NexusNXS AI non disponibile" } as const;
 
 /** Stato del servizio dal vivo nella home: lo dice la luce, le parole restano ai lettori di schermo. Si aggiorna ogni minuto finché la pagina è visibile e porta alla pagina Stato. */
 export function HomeStatus() {

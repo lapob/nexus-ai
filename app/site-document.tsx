@@ -9,9 +9,8 @@ import { SiteMotionRuntime } from "./components/SiteMotionRuntime";
 import { NexusPresenceRuntime } from "./components/NexusPresenceRuntime";
 import type { Metadata, SiteDocumentData, SiteView } from "./lib/site-metadata";
 
-/** Pagine che mostrano lo stato raccolto dal Worker al momento della richiesta. */
-const STATUS_PAGES = new Set(["/status", "/misure"]);
-export const needsStatus = (pathname: string) => STATUS_PAGES.has(pathname);
+/** La pagina che mostra lo stato raccolto dal Worker al momento della richiesta. */
+export const needsStatus = (pathname: string) => pathname === "/status";
 
 class DocumentBoundary extends Component<{ data: SiteDocumentData; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };

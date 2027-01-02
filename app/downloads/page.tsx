@@ -23,8 +23,8 @@ const releases = [
     size: sizeLabel(release.windows.bytes),
     date: releaseDate,
     state: "Preview non firmata",
-    text: "Assistente AI connesso per Windows con voce e strumenti locali.",
-    requirements: "Windows 11 x64, connessione Internet, 4 GB di spazio libero consigliati. Il servizio risponde quando il suo proprietario lo tiene aperto; il tuo si crea dal codice sorgente.",
+    text: "L’assistente sul tuo PC, con la voce e i tuoi file.",
+    requirements: "Windows 11 x64, connessione Internet, 4 GB di spazio libero consigliati.",
     warning: "Authenticode non presente. Microsoft Defender SmartScreen può mostrare ‘Autore sconosciuto’: verifica SHA-256 e non disattivare le protezioni.",
     action: "Scarica per Windows",
     sha256: release.windows.sha256,
@@ -38,7 +38,7 @@ export default function Downloads() {
       <div className="download-brand"><Image src="/nexus-mark.webp?v=5" alt="Logo NexusNXS" width={92} height={92} priority unoptimized /><span>NexusNXS</span></div>
       <p className="eyebrow"><Download size={14} /> Centro download</p>
       <h1>Software autentico.<br /><em>Origine verificabile.</em></h1>
-      <p>Ogni file pubblico espone versione, dimensione, stato della firma e impronta crittografica. Queste build sono anteprime autorizzate e non vengono presentate come release firmate.</p>
+      <p>Una versione di anteprima, gratuita. Si aggiorna da sola.</p>
       <div className="release-policy"><ShieldAlert size={18} /><span><strong>Preview non firmate</strong> — verifica sempre l’impronta SHA-256 prima dell’installazione. Le firme di produzione arriveranno in una release successiva.</span></div>
     </section>
     <section className="release-list" aria-label="Release NexusNXS">

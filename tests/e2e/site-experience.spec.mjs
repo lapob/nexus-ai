@@ -40,7 +40,7 @@ const withGraphicsCard = (context, renderer = "Test graphics card") => context.a
   }
 }, renderer);
 
-const publicRoutes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms", "/novita", "/misure"];
+const publicRoutes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms", "/novita"];
 const responsiveRoutes = [...publicRoutes, "/maintenance", "/percorso-che-non-esiste"];
 
 test("fast scroll reversals retain one field and recover the current chapter",async({page})=>{
@@ -498,7 +498,7 @@ test("mobile status and security surfaces stay bounded around the floating contr
         const brand = document.querySelector(".nxs-floating-brand")?.getBoundingClientRect();
         const menu = document.querySelector(".nxs-menu-toggle")?.getBoundingClientRect();
         const firstSection = document.querySelector(".inner-page > section:first-child")?.getBoundingClientRect();
-        const bounded = [...document.querySelectorAll(".trust-seal, .trust-seal span, .service-list > div")]
+        const bounded = [...document.querySelectorAll(".control-grid article, .service-list > div")]
           .map((element) => element.getBoundingClientRect())
           .every((rect) => rect.left >= -1 && rect.right <= document.documentElement.clientWidth + 1);
         return {
@@ -518,12 +518,6 @@ test("mobile status and security surfaces stay bounded around the floating contr
 
     await page.goto("/security", { waitUntil: "load" });
     await expect(page.locator("html")).toHaveClass(/nxs-motion-balanced/);
-    const seal = page.locator(".trust-seal");
-    await expect(seal).toBeVisible();
-    await seal.evaluate((element) => element.scrollIntoView({ block: "center" }));
-    await expect(seal).toHaveClass(/nxs-ambient-active/);
-    const sealMotion = await seal.evaluate((element) => getComputedStyle(element).animationName);
-    expect(sealMotion).toContain("nxs-trust-breathe");
     await context.close();
   }
 });

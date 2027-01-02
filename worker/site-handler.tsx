@@ -2,7 +2,6 @@ import { renderToReadableStream } from "react-dom/server.edge";
 import { viewOf } from "../app/pages";
 import { SiteDocument, needsStatus } from "../app/site-document";
 import { checkNexusNxsAi } from "../app/lib/service-status";
-import { readTimeline, type UptimeDatabase } from "../app/lib/uptime-history";
 import { GET as statusResponse } from "../app/api/status/route";
 import { GET as securityResponse } from "../app/.well-known/security.txt/route";
 import manifest from "../app/manifest";
@@ -11,7 +10,7 @@ import sitemap from "../app/sitemap";
 import { UPDATES_FEED_PATH, updatesFeed } from "../app/lib/updates-feed";
 import type { SiteDocumentData } from "../app/lib/site-metadata";
 
-interface AssetEnv { ASSETS: { fetch(request: Request): Promise<Response> }; UPDATE_HEALTH?: UptimeDatabase }
+interface AssetEnv { ASSETS: { fetch(request: Request): Promise<Response> } }
 const methodNotAllowed = () => new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
 
 async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
@@ -49,8 +48,8 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
   }
   const data: SiteDocumentData = { pathname: path, nonce: request.headers.get("x-nexusnxs-csp-nonce") ?? undefined, assets: { script: __NEXUS_SITE_ASSETS__.script, styles: __NEXUS_SITE_ASSETS__.styles, modules: __NEXUS_SITE_ASSETS__.pages[path] ?? __NEXUS_SITE_ASSETS__.common } };
   if (needsStatus(path)) {
-    const [snapshot, uptime] = await Promise.all([checkNexusNxsAi(), env.UPDATE_HEALTH ? readTimeline(env.UPDATE_HEALTH, new Date()) : Promise.resolve(null)]);
-    data.status = { ...snapshot, checkedAt: snapshot.checkedAt.toISOString(), checkedAtLabel: snapshot.checkedAt.toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "medium", timeStyle: "medium" }), uptime };
+    const snapshot = await checkNexusNxsAi();
+    data.status = { online: snapshot.online, checkedAt: snapshot.checkedAt.toISOString(), checkedAtLabel: snapshot.checkedAt.toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "medium", timeStyle: "medium" }) };
   }
   let failed = false;
   const render = async () => {

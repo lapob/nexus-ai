@@ -2,7 +2,7 @@
  * Stato di NexusNXS AI letto nel browser da /api/status (stessa origine). Una sola richiesta condivisa da
  * intestazione e home, riusata per 30 secondi: nessun doppione mentre la pagina si apre.
  */
-export type LiveState = "online" | "paused" | "offline";
+export type LiveState = "online" | "offline";
 
 const REUSE_MS = 30_000;
 let pending: Promise<LiveState> | null = null;
@@ -13,7 +13,7 @@ export function liveStatus(): Promise<LiveState> {
   fetchedAt = Date.now();
   pending = fetch("/api/status", { cache: "no-store", keepalive: true })
     .then((response) => response.json())
-    .then((value: { online?: unknown; paused?: unknown }): LiveState => (value.online === true ? "online" : value.paused === true ? "paused" : "offline"))
+    .then((value: { online?: unknown }): LiveState => (value.online === true ? "online" : "offline"))
     .catch((): LiveState => "offline");
   return pending;
 }

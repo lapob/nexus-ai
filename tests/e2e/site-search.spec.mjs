@@ -13,7 +13,7 @@ test("la ricerca resta compatta e si usa tutta da tastiera", async ({ page }) =>
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("option", { selected: true })).toContainText("Download");
   await field.fill("trust");
-  await expect(page.getByRole("option").first()).toContainText("Trust Center");
+  await expect(page.getByRole("option").first()).toContainText("Sicurezza");
   await field.fill("qwertyuiop");
   await expect(dialog(page).getByRole("status")).toHaveText("Nessun risultato");
   await page.keyboard.press("ArrowDown");

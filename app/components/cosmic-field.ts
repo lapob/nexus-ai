@@ -1,12 +1,12 @@
 /**
  * The living field behind the site: one body of stars that never stands still under the scroll. Every chapter has its
- * own form, every form changes with the reading (a tangle unwinds, a laptop opens, four bodies become one) and the same
+ * own form, every form changes with the reading (a tangle unwinds, a laptop opens, five bodies become one) and the same
  * grains travel from one into the next. The graphics card places every grain; the page only says where the reader is.
  */
 import { coreStar } from "./nexus-core.ts";
 
 /** Forms by name, as written in `data-cosmic-form`; the number is the branch of the shader. */
-export const FORMS = { core: 0, helix: 1, four: 2, reactor: 3, laptop: 4, voice: 5, saturn: 6, infinity: 7, cage: 8, horizon: 9, tide: 10 } as const;
+export const FORMS = { core: 0, helix: 1, gestures: 2, reactor: 3, laptop: 4, voice: 5, saturn: 6, infinity: 7, cage: 8, horizon: 9, tide: 10 } as const;
 export type FormName = keyof typeof FORMS;
 
 /** Where a form is in the page: centre and size in CSS pixels, light 0–1, its turn, and how far its own story has gone (0–1). */
@@ -92,13 +92,13 @@ vec3 helix(float p) {
   vec3 clear = vec3(cos(turn)*.17*reach, (along - .5)*1.06, sin(turn)*.17*reach) + ball(aSeed.w, fract(aSeed.y*7.))*.011;
   return mix(tangle, clear, k);
 }
-// Four gestures, one assistant: four small bodies on one orbit fall into a single one.
-vec3 four(float p) {
-  float g = floor(aSeed.y*4.), k = ease(p*1.25 - .15), a = g*TAU/4. + uClock.x*.12 + p*4.2;
+// Five gestures, one assistant: five small bodies on one orbit fall into a single one.
+vec3 gestures(float p) {
+  float g = floor(aSeed.y*5.), k = ease(p*1.25 - .15), a = g*TAU/5. + uClock.x*.12 + p*4.2;
   vec3 own = ball(aSeed.x, aSeed.z);
-  if (fract(aSeed.y*4.) > .84) { a = aSeed.x*TAU + p*4.2; return vec3(cos(a), sin(a)*.34, sin(a)*.9)*(.4 - .1*k) + own*.006; }
+  if (fract(aSeed.y*5.) > .84) { a = aSeed.x*TAU + p*4.2; return vec3(cos(a), sin(a)*.34, sin(a)*.9)*(.4 - .1*k) + own*.006; }
   float shell = aSeed.w > .9 ? .5 : 1.;
-  return vec3(cos(a), sin(a)*.34, sin(a)*.9)*.4*(1. - k) + own*shell*mix(.095, .235, k);
+  return vec3(cos(a), sin(a)*.34, sin(a)*.9)*.4*(1. - k) + own*shell*mix(.085, .235, k);
 }
 // Rings that lie flat and rise one inside the other, like a gyroscope.
 vec3 reactor(float p) {
@@ -184,7 +184,7 @@ vec3 tide(float p) {
 vec3 shape(int f, float p) {
   if (f == 0) return core(p);
   if (f == 1) return helix(p);
-  if (f == 2) return four(p);
+  if (f == 2) return gestures(p);
   if (f == 3) return reactor(p);
   if (f == 4) return laptop(p);
   if (f == 5) return voice(p);

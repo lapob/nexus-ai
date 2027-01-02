@@ -12,7 +12,7 @@ const SOFT_GRAINS = 3_200, SOFT_DENSITY = .6;
 /** Nobody at the page: the sky slows down, stops and frees the computer; the first gesture starts it again from there. */
 const AWAKE_MS = 45_000, ASIDE_MS = 12_000;
 const ARRIVAL_DELAY = .3, ARRIVAL_SECONDS = 2.6, RUSH_SECONDS = 1.6;
-const READING = ".narrative-copy > h2,.narrative-copy > p,.capabilities__head,.capabilities [role=tablist],.capabilities__copy,.narrative-app-copy,.presence-copy,.one-nexus-copy,.presence-grid,.inner-page h1,.inner-page h2,.inner-page p,.service-list,.legal-content,.legal-nav,.release-list,.security-summary,.footer-callout,.footer-links,.footer-bottom";
+const READING = ".narrative-copy > h2,.narrative-copy > p,.capabilities__head,.capabilities [role=tablist],.capabilities__copy,.narrative-app-copy,.presence-copy,.one-nexus-copy,.presence-grid,.inner-page h1,.inner-page h2,.inner-page p,.service-list,.legal-content,.legal-nav,.release-list,.footer-callout,.footer-links,.footer-bottom";
 /** Forms that carry their chapter alone; the others stay softer, behind the words or a screen. */
 const ARTWORK = new Set<string>(["core", "helix", "reactor", "saturn", "cage", "horizon"]);
 
@@ -152,7 +152,7 @@ export function attachCosmicScene({ root, tier, still, calm, quietPage }: { root
     if (name === "core" && frame.breath) unit *= 1 + (coreZoom(ambient) - 1) * frame.breath;
     into.unit = unit;
     // Behind a panel or a photo the form is an aura; where it is the subject it shines whole.
-    into.light = ARTWORK.has(name) ? 1 : width < 801 || name === "four" ? .5 : .72;
+    into.light = ARTWORK.has(name) ? 1 : width < 801 || name === "gestures" ? .5 : .72;
     // The scroll itself turns every form: gently, never edge-on.
     const turn = phase - .5;
     into.yaw = (isHero ? phase * .5 : turn * 1.1) + Math.sin(ambient * .025) * .06 + inspection.y;

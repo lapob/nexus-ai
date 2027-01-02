@@ -9,12 +9,12 @@ import { HomeStatus } from "./components/HomeStatus";
 import { LATEST_UPDATES } from "./lib/update-anchor";
 
 const apps = [
-  { name: "Sul tuo computer.", description: "Scrivi, analizza documenti e prepara codice. Con gli strumenti autorizzati, Nexus può aprire applicazioni e lavorare sui tuoi file. Il pet resta a portata di voce anche quando chiudi la finestra.", device: "desktop", href: "/desktop" },
+  { name: "Sul tuo computer.", description: "Si installa come qualsiasi programma e non appesantisce il computer. Legge i tuoi documenti e, solo se glielo permetti, apre applicazioni e lavora sui file.", device: "desktop", href: "/desktop" },
 ];
 const presenceStates = [
   { Icon: Mic2, label: "Ascolta", detail: "La tua voce diventa una richiesta.", state: "listening" },
-  { Icon: BrainCircuit, label: "Elabora", detail: "Distingue la risposta dall’uso degli strumenti.", state: "thinking" },
-  { Icon: MessageCircle, label: "Risponde", detail: "Testo ordinato, codice e fonti consultabili.", state: "responding" },
+  { Icon: BrainCircuit, label: "Elabora", detail: "Ragiona, e puoi leggere a cosa sta pensando.", state: "thinking" },
+  { Icon: MessageCircle, label: "Risponde", detail: "In modo chiaro, con le fonti da aprire.", state: "responding" },
   { Icon: Zap, label: "Agisce", detail: "Solo con i permessi che hai concesso.", state: "executing" },
 ];
 
@@ -28,7 +28,7 @@ export default function Home() {
     </div>
     <section className="narrative-copy reveal" id="vision" data-cosmic-scene="right" data-cosmic-form="helix">
       <h2>Meno passaggi.<br /><em>Più possibilità.</em></h2>
-      <p>Una domanda veloce, un testo da migliorare, un problema da risolvere. Parla con Nexus o scrivi: ricevi una risposta leggibile mentre prende forma.</p>
+      <p>Scrivi o parla con parole tue. Ti spiega le cose, scrive con te, legge foto e documenti, crea immagini e cerca sul web quando serve.</p>
     </section>
     <CapabilityShowcase />
     <section className="astral-interlude" aria-label="Un Core ad anelli si compone nello spazio" data-cosmic-scene="center" data-cosmic-form="reactor">
@@ -41,19 +41,18 @@ export default function Home() {
       </article>)}</div>
     </section>
     <section className="presence-system reveal" aria-labelledby="presence-title" data-cosmic-scene="right" data-cosmic-form="voice">
-      <div className="presence-copy"><h2 id="presence-title">Vedi cosa sta facendo.</h2><p>Il Core segue ascolto, elaborazione e risposta. Quando consulta il web, trovi le fonti; quando agisce, mantieni il controllo. Puoi fermarlo in qualsiasi momento.</p></div>
+      <div className="presence-copy"><h2 id="presence-title">Vedi cosa sta facendo.</h2><p>Il nucleo di luce cambia mentre ti ascolta, ragiona e risponde. Puoi fermarlo in qualsiasi momento.</p></div>
       <div className="presence-grid">{presenceStates.map(({Icon,label,detail,state}) => <article key={state} data-state={state}><span><Icon/></span><div><strong>{label}</strong><small>{detail}</small></div><i aria-hidden="true"/></article>)}</div>
     </section>
     <section className="astral-interlude narrative-forms" aria-label="Saturno particellare" data-cosmic-scene="center" data-cosmic-form="saturn"><div className="cosmic-stage" aria-hidden="true" /></section>
     <section className="one-nexus reveal" data-cosmic-scene="left" data-cosmic-form="infinity">
-      <div className="one-nexus-copy"><h2>Un solo prodotto.<br /><em>Più modi di esserci.</em></h2><p>Lo stesso assistente nell’app per PC e nel browser. Chi lo possiede decide quando aprirlo a tutti. Il tuo può nascere dal codice sorgente, sul tuo computer.</p><HardNavigationLink className="text-link" href="https://github.com/lapob/nexus-ai">Vai al codice <ArrowUpRight size={16}/></HardNavigationLink></div>
+      <div className="one-nexus-copy"><h2>Un solo prodotto.<br /><em>Più modi di esserci.</em></h2><p>Lo stesso assistente nell’app per PC e nel browser. Il codice è libero: puoi crearne uno tuo.</p><HardNavigationLink className="text-link" href="https://github.com/lapob/nexus-ai">Vai al codice <ArrowUpRight size={16}/></HardNavigationLink></div>
       <div className="nexus-stage"><ProductMockup /></div>
     </section>
     <section className="narrative-copy narrative-copy--right reveal" id="security" data-cosmic-scene="left" data-cosmic-form="cage">
       <h2>Capace di aiutarti.<br /><em>Non di decidere per te.</em></h2>
-      <p>Autorizzazioni esplicite, sessioni revocabili e collegamenti cifrati. I controlli amministrativi privati restano separati dal servizio pubblico.</p>
-      <p>NexusNXS è in Preview e può commettere errori. Verifica i risultati importanti; l’accesso richiede che i servizi siano disponibili.</p>
-      <HardNavigationLink className="text-link" href="/security">Come proteggiamo il servizio <ArrowUpRight size={16}/></HardNavigationLink>
+      <p>Prima di toccare qualcosa chiede il permesso. È in Preview e può sbagliare: controlla sempre le cose importanti.</p>
+      <HardNavigationLink className="text-link" href="/security">Sicurezza e permessi <ArrowUpRight size={16}/></HardNavigationLink>
     </section>
     <SiteFooter />
   </main>;

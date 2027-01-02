@@ -3,11 +3,6 @@ import { NEXUSNXS_AI_ACCESS_URL, NEXUSNXS_AI_READINESS_URL } from "./service-end
 type NexusNxsAiStatus = {
   /** Chi visita può usarla adesso. */
   online: boolean;
-  /** Il server risponde ma l'AI non è a disposizione: spenta o riservata al proprietario, senza distinguere. */
-  paused: boolean;
-  /** Il servizio funziona, aperto o no: è ciò che misura lo storico. */
-  ready: boolean;
-  latencyMs: number | null;
   checkedAt: Date;
 };
 
@@ -24,7 +19,6 @@ async function openToAll(): Promise<boolean> {
 }
 
 async function probeNexusNxsAi(): Promise<NexusNxsAiStatus> {
-  const started = Date.now();
   const checkedAt = new Date();
 
   try {
@@ -32,23 +26,11 @@ async function probeNexusNxsAi(): Promise<NexusNxsAiStatus> {
       cache: "no-store",
       signal: AbortSignal.timeout(4000),
     });
-    // /readyz risponde 503 anche quando l'AI è in pausa: il corpo dice quale dei due casi.
     const data = await response.json().catch(() => ({})) as { status?: string };
-    const paused = response.status === 503 && data.status === "paused";
-    if (!response.ok && !paused) console.warn("NEXUSNXS_AI_HEALTH_CHECK_UNAVAILABLE", response.status);
-    const latencyMs = Date.now() - started;
-    const ready = response.ok && data.status === "ready";
-    const online = ready && await openToAll();
-    return {
-      online,
-      paused: paused || (ready && !online),
-      ready,
-      latencyMs,
-      checkedAt,
-    };
+    return { online: response.ok && data.status === "ready" && await openToAll(), checkedAt };
   } catch {
     console.warn("NEXUSNXS_AI_HEALTH_CHECK_FAILED");
-    return { online: false, paused: false, ready: false, latencyMs: null, checkedAt };
+    return { online: false, checkedAt };
   }
 }
 

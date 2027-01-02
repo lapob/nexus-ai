@@ -30,7 +30,7 @@ test("server-renders the NexusNXS public homepage", async () => {
   assert.match(html, /Non di decidere per te/);
   assert.match(html, /NexusNXS per PC/);
   assert.doesNotMatch(html, /NexusNXS per Android/);
-  assert.match(html, /NexusNXS è in Preview/);
+  assert.match(html, /È in Preview e può sbagliare/);
   assert.match(html, /application\/ld\+json/);
   assert.doesNotMatch(html, /codex-preview|starter loading skeleton|Your site is taking shape/i);
 });
@@ -105,7 +105,7 @@ test("keeps public product claims aligned with the current client architecture",
     readFile(new URL("../app/privacy/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/security/page.tsx", import.meta.url), "utf8"),
   ]);
-  assert.match(home, /Autorizzazioni esplicite, sessioni revocabili/);
+  assert.match(home, /Prima di toccare qualcosa chiede il permesso/);
   assert.doesNotMatch(`${home}\n${desktop}`, /modelli eseguiti sulla tua macchina|AI locale completo/i);
   assert.match(downloads, /4 GB di spazio libero consigliati/);
   assert.match(privacy, /ultimi turni della conversazione/);
@@ -115,7 +115,7 @@ test("keeps public product claims aligned with the current client architecture",
   for (const required of [/titolare del trattamento/, /art\. 6, par\. 1, lett\. b/, /art\. 6, par\. 1, lett\. f/, /per 30 giorni/, /articoli 15–22 GDPR/, /Garante per la protezione dei dati personali/, /Cloudflare/]) {
     assert.match(privacy, required);
   }
-  assert.match(security, /Distribuzione controllata/);
+  assert.match(security, /Scarica dal posto giusto/);
   assert.doesNotMatch(security, /Artefatti firmati,[^\n]+con ogni release pubblica/);
 });
 
@@ -151,7 +151,7 @@ test("uses one semantic NexusNXS AI health check everywhere", async () => {
 });
 
 test("renders every public route with one shared, complete navigation", async () => {
-  const routes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms", "/novita", "/misure"];
+  const routes = ["/", "/desktop", "/downloads", "/security", "/status", "/privacy", "/terms", "/novita"];
   const expectedNavigation = ["/desktop", "/security", "/status", "/downloads"];
 
   for (const route of routes) {
@@ -210,8 +210,6 @@ test("keeps the floating navigation fullscreen, accessible, and paired with the 
   // Le riserve sono font del dispositivo con le misure di Geist: nessun file in più e titoli che non cambiano righe.
   assert.equal((globalStyles.match(/@font-face\{font-family:"Geist Riserva[^}]*src:local\([^}]*size-adjust:/g) || []).length, 2);
   assert.match(await readFile(new URL("../app/narrative.css", import.meta.url), "utf8"), /\.presence-grid article small \{ color: #92b0b4;/);
-  assert.match(globalStyles, /\.trust-hero > \*,[\s\S]*\.data-flow > \*[\s\S]*min-width: 0/);
-  assert.match(globalStyles, /\.trust-hero h1,[\s\S]*\.data-flow h2[\s\S]*overflow-wrap: anywhere/);
 });
 
 test("renders NexusNXS-owned maintenance and not-found states", async () => {

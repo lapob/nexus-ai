@@ -32,7 +32,7 @@ for (const key of entry.dynamicImports ?? []) {
   const page = /^app\/(?:(.+)\/)?page\.tsx$/.exec(key);
   if (page) pages[`/${page[1] ?? ""}`] = files([...common, ...chunksOf(key)]);
 }
-if (Object.keys(pages).length !== 10) throw new Error("Missing site page chunks");
+if (Object.keys(pages).length !== 9) throw new Error("Missing site page chunks");
 await unlink("dist/client/.vite/manifest.json");
 await build({
   publicDir: false,

@@ -197,7 +197,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     <span className="nxs-nav__progress" aria-hidden="true"><i /></span>
     <div className="nxs-nav__footer">
       <span className={online === false ? "nxs-nav__status is-offline" : "nxs-nav__status"} role="img" aria-label={navigating ? "Apertura pagina" : networkLabel}><i aria-hidden="true" /></span>
-      <span>AI privata, protetta e connessa</span>
+      <span>La tua AI, ovunque tu sia</span>
     </div>
     </nav>
   </>;
@@ -206,8 +206,8 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
 export function SiteFooter({ ctaHref = "https://github.com/lapob/nexus-ai", ctaLabel = "Crea la tua AI" }: { ctaHref?: string; ctaLabel?: string } = {}) {
   return <footer className="premium-footer" data-cosmic-scene="center" data-cosmic-form="horizon">
     <div className="footer-callout"><h2>Un solo NexusNXS.<br /><em>Ovunque tu sia.</em></h2><HardNavigationLink className="primary-button" href={ctaHref}>{ctaLabel} <ArrowUpRight size={16} /></HardNavigationLink></div>
-    <div className="footer-links"><div><strong>Prodotti</strong><HardNavigationLink href="https://ai.nexusnxs.com">NexusNXS AI</HardNavigationLink><HardNavigationLink href="/desktop">NexusNXS per PC</HardNavigationLink><HardNavigationLink href="/downloads">Download verificati</HardNavigationLink><HardNavigationLink href="/novita">Novità</HardNavigationLink></div><div><strong>Fiducia</strong><HardNavigationLink href="/security">Trust Center</HardNavigationLink><HardNavigationLink href="/status">Stato servizi</HardNavigationLink><HardNavigationLink href="/misure">Misure</HardNavigationLink><a href="mailto:security@nexusnxs.com">Segnala una vulnerabilità</a></div><div><strong>Informazioni</strong><HardNavigationLink href="/privacy">Privacy</HardNavigationLink><HardNavigationLink href="/terms">Termini d’uso</HardNavigationLink><a href="https://github.com/lapob/nexus-ai" rel="noopener noreferrer">Codice sorgente · AGPL-3.0</a><a href="mailto:hello@nexusnxs.com">Contatti</a></div></div>
-    <div className="footer-bottom"><span>© 2026 NexusNXS, software libero AGPL-3.0</span><span>Prima la privacy. Fatto in Italia</span></div>
+    <div className="footer-links"><div><strong>Prodotti</strong><HardNavigationLink href="https://ai.nexusnxs.com">NexusNXS AI</HardNavigationLink><HardNavigationLink href="/desktop">NexusNXS per PC</HardNavigationLink><HardNavigationLink href="/downloads">Download</HardNavigationLink><HardNavigationLink href="/novita">Novità</HardNavigationLink></div><div><strong>Fiducia</strong><HardNavigationLink href="/security">Sicurezza</HardNavigationLink><HardNavigationLink href="/status">Stato</HardNavigationLink><a href="mailto:security@nexusnxs.com">Segnala un problema</a></div><div><strong>Informazioni</strong><HardNavigationLink href="/privacy">Privacy</HardNavigationLink><HardNavigationLink href="/terms">Termini d’uso</HardNavigationLink><a href="https://github.com/lapob/nexus-ai" rel="noopener noreferrer">Codice sorgente · AGPL-3.0</a><a href="mailto:hello@nexusnxs.com">Contatti</a></div></div>
+    <div className="footer-bottom"><span>© 2026–2027 NexusNXS, software libero AGPL-3.0</span><span>Prima la privacy. Fatto in Italia</span></div>
   </footer>;
 }
 

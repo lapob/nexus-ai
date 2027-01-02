@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowDownToLine, Code2, CornerDownLeft, FileText, Gauge, House, Monitor, Rss, Search, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Activity, ArrowDownToLine, Code2, CornerDownLeft, FileText, House, Monitor, Rss, Search, ShieldCheck, Sparkles, X } from "lucide-react";
 import { LATEST_UPDATES, updateAnchor, type SiteUpdate } from "../lib/update-anchor";
 
 type Entry = { href: string; label: string; hint: string; Icon: typeof House; keys?: string };
@@ -13,9 +13,8 @@ const PAGES: readonly Entry[] = [
   { href: "/desktop", label: "App per PC", hint: "NexusNXS per Windows", Icon: Monitor, keys: "windows desktop computer foto" },
   { href: "/downloads", label: "Download", hint: "Versioni e impronte", Icon: ArrowDownToLine, keys: "scarica installa release verificate" },
   { href: "/novita", label: "Novità", hint: "Cosa è cambiato", Icon: Sparkles, keys: "news aggiornamenti changelog nuovo" },
-  { href: "/misure", label: "Misure", hint: "Velocità e prove", Icon: Gauge, keys: "numeri benchmark esame disponibilità" },
-  { href: "/status", label: "Stato dei servizi", hint: "Storico a 90 giorni", Icon: Activity, keys: "online uptime funziona disponibilità" },
-  { href: "/security", label: "Trust Center", hint: "Come proteggiamo il servizio", Icon: ShieldCheck, keys: "sicurezza vulnerabilità protezione" },
+  { href: "/status", label: "Stato dei servizi", hint: "Se è disponibile adesso", Icon: Activity, keys: "online uptime funziona disponibilità" },
+  { href: "/security", label: "Sicurezza", hint: "I tuoi dati e i tuoi permessi", Icon: ShieldCheck, keys: "sicurezza vulnerabilità protezione" },
   { href: "/privacy", label: "Privacy", hint: "Quali dati e perché", Icon: FileText, keys: "gdpr informativa" },
   { href: "/terms", label: "Termini d’uso", hint: "Condizioni del servizio", Icon: FileText, keys: "condizioni" },
   { href: "/", label: "Home", hint: "Panoramica", Icon: House, keys: "inizio" },

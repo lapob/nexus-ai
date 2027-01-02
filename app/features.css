@@ -55,27 +55,14 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 @media(max-width:959px){.nxs-palette-trigger{display:none}}
 /* Sul telefono i titoli hanno tutta la riga: niente data né simbolo di Invio. */
 @media(max-width:560px){.nxs-palette__list :is(span,a>svg:last-child){display:none}}
-@media(max-width:760px){.capabilities__panel,.updates-list li{grid-template-columns:minmax(0,1fr)}.capabilities__tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;border-radius:18px}.capabilities__tabs button{justify-content:center;border-radius:13px}.home-badges{margin-top:8px}}
+@media(max-width:760px){.capabilities__panel,.updates-list li{grid-template-columns:minmax(0,1fr)}.capabilities__tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;border-radius:18px}.capabilities__tabs button{justify-content:center;border-radius:13px}.capabilities__tabs button:last-child:nth-child(odd){grid-column:1/-1}.home-badges{margin-top:8px}}
 @media(prefers-reduced-motion:no-preference){.capabilities figure p{animation:cap-in .45s var(--nxs-ease) both}.nxs-palette{animation:nxs-fade .16s ease-out}.nxs-palette>div{animation:cap-in .24s var(--nxs-ease) both}.capabilities figure p:nth-child(2){animation-delay:.15s}.capabilities figure p:nth-child(3){animation-delay:.3s}}
 @keyframes nxs-fade{from{opacity:0}}
 @keyframes cap-in{from{opacity:0;transform:translateY(8px)}}
 .feed-button{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;color:var(--subtle);font:500 14px var(--font-sans);cursor:pointer;transition:color .2s,border-color .2s,scale .32s var(--nxs-spring)}.feed-button svg{color:var(--nxs-cyan)}.feed-button[data-copied]{color:var(--text);border-color:var(--success)}.feed-button[data-copied] svg{color:var(--success)}
 .status-banner{border-radius:14px}.status-banner.paused{border-color:rgba(125,224,228,.22);color:var(--nxs-cyan)}.service-list .pause{color:var(--nxs-cyan)}
-/* Misure: righe piene di numeri, niente schede; le barre sono <meter> veri, letti anche dagli screen reader. */
 /* Il margine del titolo resta dentro la pagina: fuori spostava lo sfondo e lasciava una riga sotto il menu. */
-.updates-page,.measures-page{display:flow-root}
-.measures-block,.measures-page .updates-hero{width:min(860px,100% - 2*var(--page-pad));margin:var(--nxs-section-space) auto}
-.measures-block h2{font-size:clamp(1.6rem,1.2rem + 1.6vw,2.4rem);font-weight:500;letter-spacing:-.035em;margin:0 0 24px}
-.measures-block p{line-height:1.7;max-width:62ch;margin:18px 0}.measures-block p strong{color:var(--foreground,#eafcfd)}.measures-block p a{color:var(--nxs-cyan)}
-.measures-speed{margin:0}.measures-speed>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 24px;padding:16px 0;border-top:1px solid var(--line)}
-.measures-speed dt{color:var(--subtle)}.measures-speed dd{margin:0;font-size:clamp(1.3rem,1.1rem + 1vw,1.8rem);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.measures-skills{list-style:none;margin:28px 0;padding:0;display:grid;gap:14px}.measures-skills li{display:grid;grid-template-columns:minmax(120px,190px) 1fr 52px;align-items:center;gap:16px}
-.measures-skills b{font-weight:550;text-align:right;font-variant-numeric:tabular-nums}
-.measures-skills meter{appearance:none;-webkit-appearance:none;width:100%;height:6px;border:0;border-radius:3px;background:none}
-.measures-skills meter::-moz-meter-bar{height:6px}
-.measures-skills meter::-webkit-meter-inner-element{display:block;height:6px}.measures-skills meter::-webkit-meter-bar{height:6px;border:0;border-radius:3px;background:rgba(125,224,228,.12)}
-.measures-skills meter::-webkit-meter-optimum-value{border-radius:3px;background:var(--nxs-cyan)}.measures-skills meter::-moz-meter-bar{border-radius:3px;background:var(--nxs-cyan)}
-@media(max-width:560px){.measures-skills li{grid-template-columns:1fr auto;gap:8px 12px}.measures-skills meter{grid-row:2;grid-column:1/-1}}
+.updates-page{display:flow-root}
 /* Foto vere dell'app: tre momenti d'uso, grandi quanto basta per leggerli; un tocco le ingrandisce. */
 .photo-gallery{width:min(calc(100% - 2*var(--page-pad)),var(--content-max));margin:0 auto var(--nxs-section-space);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,4vw,56px) clamp(20px,3vw,40px)}
 .photo-gallery figure{margin:0}.photo-gallery figure:first-child{grid-column:1/-1}
@@ -88,16 +75,13 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 .narrative-page .one-nexus-copy h2{font-size:clamp(32px,3.3vw,46px)}
 .nexus-stage{min-height:0}.nexus-stage .product-mockup{position:relative;inset:auto;min-height:0;width:100%}
 .product-hero .product-mockup{min-height:0;align-content:center}
-.product-facts svg{width:26px;height:26px;color:var(--nxs-cyan)}.product-facts strong{margin-top:18px}
 /* Tutte le sezioni partono dalla stessa colonna: senza cornice, il vecchio margine interno le sfalsava. */
-.narrative-page :is(.presence-system,.one-nexus),.product-narrative .architecture-band,.inner-page>:is(.report-band,.data-flow){width:min(calc(100% - 2*var(--page-pad)),var(--content-max));margin-inline:auto;padding-inline:0}
-@media(min-width:1101px){.product-narrative .architecture-band{grid-template-columns:1.4fr 1fr}}
+.narrative-page :is(.presence-system,.one-nexus),.inner-page>:is(.report-band){width:min(calc(100% - 2*var(--page-pad)),var(--content-max));margin-inline:auto;padding-inline:0}
 .inner-page :is(.feature-grid,.control-grid)>article{padding-inline:0}.inner-page :is(.feature-grid,.control-grid){column-gap:clamp(24px,3vw,48px);background:none}
-.inner-page>:is(.uptime-panel,.client-performance,.status-note,.verify-guide,.release-notes){padding-inline:0;border:0;border-radius:0}
+.inner-page>:is(.verify-guide,.release-notes){padding-inline:0;border:0;border-radius:0}
 .inner-page .service-list>div{padding-inline:0}
-.client-performance dd span{font-size:clamp(20px,2vw,28px);white-space:nowrap}
 /* Piè di pagina sul telefono: due colonne invece di dodici righe in fila. */
-@media(max-width:560px){.premium-footer .footer-links{grid-template-columns:1fr 1fr}.product-facts>div{padding-block:26px}}
+@media(max-width:560px){.premium-footer .footer-links{grid-template-columns:1fr 1fr}}
 
 /* Torna in cima: sopra il velo del bordo, mai sotto un dialogo. */
 .nxs-to-top { position: fixed; left: calc(50% - 22px); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 140; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid rgba(125, 224, 228, .16); border-radius: 50%; color: #e9fdff; background: rgba(4, 12, 13, .95); box-shadow: 0 10px 34px rgba(0, 0, 0, .46); -webkit-backdrop-filter: blur(16px) saturate(125%); backdrop-filter: blur(16px) saturate(125%); cursor: pointer; opacity: 0; visibility: hidden; transform: translateY(14px) scale(.5); transition: opacity .2s ease, transform .2s ease, color .2s ease, visibility 0s .2s; }

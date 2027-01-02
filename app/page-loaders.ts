@@ -11,7 +11,6 @@ const loaders: Readonly<Record<string, () => Promise<{ default: SiteView["Page"]
   "/novita": () => import("./novita/page"),
   "/maintenance": () => import("./maintenance/page"),
   "/status": () => import("./status/page"),
-  "/misure": () => import("./misure/page"),
 };
 
 export async function loadView(pathname: string): Promise<SiteView | undefined> {

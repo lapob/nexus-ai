@@ -2,8 +2,6 @@
 import handler from "./site-handler";
 import { publicAiShell, publicAiManifest, publicAiServiceWorker } from "./public-ai-shell";
 import publicRelease from "../app/data/public-release.json";
-import { checkNexusNxsAi } from "../app/lib/service-status";
-import { recordProbe } from "../app/lib/uptime-history";
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -345,8 +343,8 @@ const worker = {
       return secureResponse(Response.redirect(url, 308), url, nonce, env.CF_VERSION_METADATA?.id);
     }
 
-    if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/android") {
-      url.pathname = "/desktop"; url.search = "";
+    if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/android" || url.pathname === "/misure")) {
+      url.pathname = url.pathname === "/misure" ? "/" : "/desktop"; url.search = "";
       return secureResponse(Response.redirect(url, 308), url, nonce, env.CF_VERSION_METADATA?.id);
     }
 
@@ -371,13 +369,6 @@ const worker = {
     return secureResponse(await handler.fetch(securedRequest, env, ctx), url, nonce, env.CF_VERSION_METADATA?.id);
   },
 
-  /** Cron ogni 5 minuti: registra se NexusNXS AI è pronto, per lo storico pubblico della pagina Stato. */
-  async scheduled(controller: { scheduledTime: number }, env: Env, ctx: ExecutionContext): Promise<void> {
-    if (!env.UPDATE_HEALTH) return;
-    const db = env.UPDATE_HEALTH;
-    ctx.waitUntil(checkNexusNxsAi().then((status) => recordProbe(db, new Date(controller.scheduledTime || Date.now()), status.ready))
-      .catch(() => console.warn("NEXUSNXS_UPTIME_RECORD_FAILED")));
-  },
 };
 
 export default worker;

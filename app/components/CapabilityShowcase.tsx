@@ -1,18 +1,20 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowUpRight, Globe, ImageIcon, MessageCircle, Search } from "lucide-react";
+import { ArrowUpRight, Camera, Globe, ImageIcon, MessageCircle, Search } from "lucide-react";
 import { HardNavigationLink } from "./HardNavigationLink";
 
-/** Quattro cose che NexusNXS AI fa oggi: schede accessibili con un’anteprima dimostrativa per ciascuna. */
+/** Cinque cose che NexusNXS AI fa oggi: schede accessibili con un’anteprima dimostrativa per ciascuna. */
 const CAPABILITIES = [
-  { id: "talk", Icon: MessageCircle, label: "Conversa", title: "Risposte che prendono forma mentre scrivi.", text: "Testo ordinato, codice evidenziato, fonti consultabili. Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili.",
-    demo: [{ who: "tu", line: "Spiegami la differenza tra RAM e VRAM" }, { who: "nexus", line: "La RAM serve al processore; la VRAM alla scheda video…" }, { who: "nexus", line: "In breve: i modelli AI locali vivono nella VRAM." }] },
+  { id: "talk", Icon: MessageCircle, label: "Conversa", title: "Chiedi come a un amico.", text: "Un consiglio, una mail da scrivere, un dubbio di matematica. Sirio 3.0 per ogni giorno, Zenit 3.0 per i problemi difficili.",
+    demo: [{ who: "tu", line: "Perché il pane diventa duro e i biscotti molli?" }, { who: "nexus", line: "L’acqua si sposta dove ce n’è meno: il pane la perde nell’aria, i biscotti la prendono." }] },
+  { id: "read", Icon: Camera, label: "Leggi", title: "Dalla foto al testo.", text: "Fotografa una pagina di quaderno, una lavagna o uno scontrino: diventa testo ordinato, da copiare e correggere. Dove non si legge, te lo dice.",
+    demo: [{ who: "tu", line: "Foto di un appunto" }, { who: "nexus", line: "Lista della spesa: latte, pane, 6 uova" }, { who: "nexus", line: "Ritirare il pacco entro venerdì" }] },
   { id: "find", Icon: Search, label: "Ritrova", title: "Cerca nelle chat per significato.", text: "Non ricordi le parole esatte? Scrivi l’idea: “viaggio in Asia” trova la conversazione su Kyoto.",
     demo: [{ who: "tu", line: "viaggio in Asia" }, { who: "nexus", line: "Itinerario di 5 giorni a Kyoto · simile" }, { who: "nexus", line: "Cosa mettere in valigia a Tokyo · simile" }] },
-  { id: "create", Icon: ImageIcon, label: "Crea", title: "Immagini direttamente nella chat.", text: "Descrivi cosa vuoi vedere: l’immagine nasce sul server NexusNXS e resta nel tuo browser.",
+  { id: "create", Icon: ImageIcon, label: "Crea", title: "Immagini direttamente nella chat.", text: "Descrivi cosa vuoi vedere: l’immagine nasce nella chat e resta nel tuo browser.",
     demo: [{ who: "tu", line: "/immagine una nebulosa color acqua" }, { who: "nexus", line: "Sto creando l’immagine…" }, { who: "nexus", line: "Pronta: 1024 × 1024" }] },
-  { id: "share", Icon: Globe, label: "Condividi", title: "Una chat diventa una pagina.", text: "Esporta la conversazione in un unico file HTML: leggibile ovunque, senza script né collegamenti esterni.",
+  { id: "share", Icon: Globe, label: "Condividi", title: "Una chat diventa una pagina.", text: "Esporta la conversazione in un unico file HTML: si apre ovunque, anche senza internet.",
     demo: [{ who: "tu", line: "Esporta come pagina da condividere" }, { who: "nexus", line: "conversazione.html · 1 file" }, { who: "nexus", line: "Si apre in qualsiasi browser" }] },
 ] as const;
 
@@ -27,9 +29,9 @@ export function CapabilityShowcase() {
     if (target === undefined) return;
     event.preventDefault(); select(target);
   };
-  return <section className="capabilities reveal" aria-labelledby="capabilities-title" data-cosmic-scene="left" data-cosmic-form="four">
+  return <section className="capabilities reveal" aria-labelledby="capabilities-title" data-cosmic-scene="left" data-cosmic-form="gestures">
     <div className="capabilities__head">
-      <h2 id="capabilities-title">Quattro gesti.<br /><em>Un solo assistente.</em></h2>
+      <h2 id="capabilities-title">Cinque gesti.<br /><em>Un solo assistente.</em></h2>
     </div>
     <div className="capabilities__tabs" role="tablist" aria-label="Funzioni di NexusNXS AI">
       {CAPABILITIES.map(({ id, Icon, label }, index) => <button key={id} ref={(node) => { tabs.current[index] = node; }} type="button" role="tab" id={`cap-tab-${id}`}

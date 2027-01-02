@@ -5,7 +5,6 @@ import Security, { metadata as security } from "./security/page";
 import Status, { metadata as status } from "./status/page";
 import Privacy, { metadata as privacy } from "./privacy/page";
 import Terms, { metadata as terms } from "./terms/page";
-import Measurements, { metadata as measurements } from "./misure/page";
 import Updates, { metadata as updates } from "./novita/page";
 import Maintenance, { metadata as maintenance } from "./maintenance/page";
 import type { SiteView } from "./lib/site-metadata";
@@ -20,7 +19,6 @@ const pages: Readonly<Record<string, SiteView>> = {
   "/novita": { Page: Updates, metadata: updates },
   "/maintenance": { Page: Maintenance, metadata: maintenance },
   "/status": { Page: Status, metadata: status },
-  "/misure": { Page: Measurements, metadata: measurements },
 };
 
 /** Sul server tutte le pagine sono già pronte. */

@@ -36,11 +36,9 @@ function resolveMotionTier(runtime: RuntimeNavigator): MotionTier {
 const REVEAL_SELECTOR = [
   ".reveal",
   ".product-hero",
-  ".trust-hero",
   ".download-hero",
   ".status-hero",
   ".legal-hero",
-  ".product-facts > div",
   ".feature-grid > article",
   ".control-grid > article",
   ".release-list > article",
@@ -48,7 +46,6 @@ const REVEAL_SELECTOR = [
   ".verify-guide",
   ".report-band",
   ".release-notes > article",
-  ".uptime-panel",
   ".footer-links > div",
 ].join(",");
 
@@ -56,13 +53,11 @@ const AMBIENT_SELECTOR = [
   ".hero",
   ".app-grid",
   ".presence-system",
-  ".trust-seal",
   "[data-nexus-presence]",
 ].join(",");
 
 const IMMEDIATE_REVEAL_SELECTOR = [
   ".product-hero",
-  ".trust-hero",
   ".download-hero",
   ".status-hero",
   ".legal-hero",

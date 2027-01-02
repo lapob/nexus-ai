@@ -1,5 +1,4 @@
 import type { ComponentType } from "react";
-import type { UptimeTimeline } from "./uptime-history";
 
 type SocialImage = string | { url: string; width?: number; height?: number; alt?: string };
 export type Metadata = {
@@ -13,7 +12,7 @@ export type Metadata = {
 
 /** `modules`: i pezzi della sola pagina richiesta, da scaricare insieme all'avvio. */
 export type SiteAssets = { script: string; styles: string[]; modules: string[] };
-export type StatusSnapshot = { online: boolean; paused?: boolean; latencyMs: number | null; checkedAt: string; checkedAtLabel: string; uptime?: UptimeTimeline | null };
+export type StatusSnapshot = { online: boolean; checkedAt: string; checkedAtLabel: string };
 export type SiteDocumentData = { pathname: string; nonce?: string; assets: SiteAssets; status?: StatusSnapshot; failed?: boolean; globalFailed?: boolean };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type SiteView = { Page: ComponentType<any>; metadata: Metadata };
