@@ -82,7 +82,7 @@ final class DesktopApps {
     private final AppLibrary library;
     private final Map<String, String> installedLabels = new HashMap<>();
     private final java.util.Set<String> background = new java.util.HashSet<>(), starting = new java.util.HashSet<>();
-    private LinearLayout rendered, browse, openCard, openEmpty;
+    private LinearLayout rendered, browse, openCard, openEmpty, openFoot;
     private TileGrid openRows, closedGrid, gamesGrid, programsGrid, restGrid;
     private CloseAll closeAll;
     private Button desk;
@@ -175,7 +175,7 @@ final class DesktopApps {
         openEmpty = new LinearLayout(ui.context());
         openEmpty.setOrientation(LinearLayout.VERTICAL);
         openCard.addView(openEmpty, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout foot = new LinearLayout(ui.context());
+        LinearLayout foot = openFoot = new LinearLayout(ui.context());
         foot.setClipChildren(false);
         foot.setBaselineAligned(false);
         LinearLayout.LayoutParams under = ui.wrapBlock();
@@ -527,6 +527,8 @@ final class DesktopApps {
     private void nothingOpen() {
         String title = desktopUnavailable ? signedOut ? "Accesso a Windows da fare" : "Non disponibile" : claudeAppOpen == null ? "Verifica in corso" : "Nessuna app aperta";
         openEmpty.setVisibility(lastOpen.isEmpty() ? View.VISIBLE : View.GONE);
+        // Senza tasti sotto non resta nemmeno la loro aria: la riga sta al centro della scheda.
+        openFoot.setVisibility(lastOpen.isEmpty() && !swept && !pending(DESK) ? View.GONE : View.VISIBLE);
         if (title.equals(emptyWords) && openEmpty.getChildCount() > 0) return;
         emptyWords = title;
         openEmpty.removeAllViews();

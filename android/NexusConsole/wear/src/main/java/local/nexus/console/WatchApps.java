@@ -402,7 +402,7 @@ final class WatchApps {
             List<Row> next = known && !available ? new ArrayList<>() : build();
             if (!next.toString().equals(rows.toString())) replace(next);
         }
-        empty.setText(known && !available ? signedOut ? "Accesso a Windows da fare" : "Non disponibile" : rows.size() < 3 ? "Leggo le app del PC…" : "");
+        empty.setText(known && !available ? signedOut ? "Accesso a Windows\nda fare" : "Non disponibile" : rows.size() < 3 ? "Leggo le app del PC…" : "");
         list.setVisibility(available ? View.VISIBLE : View.INVISIBLE);
         redraw();
     }
