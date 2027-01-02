@@ -5,6 +5,7 @@
 import type { SiteUpdate } from "./update-anchor";
 
 export const SITE_UPDATES: readonly SiteUpdate[] = [
+  { date: "2027-01-02", tag: "Nuovo", title: "Nella tua lingua", text: "Sito, web app e app per PC si aprono nella lingua del tuo dispositivo: più di quaranta, anche quelle che si leggono da destra a sinistra." },
   { date: "2027-01-02", tag: "Nuovo", title: "Dalla foto al testo", text: "Fotografa un appunto, una lavagna o uno scontrino: diventa testo ordinato da copiare. Dove una parola non si legge, te lo dice." },
   { date: "2027-01-02", tag: "Migliorato", title: "Parla come te", text: "Le curiosità le spiega con parole di tutti i giorni. E se devi scegliere tra due cose ti dice quale prenderebbe, e perché." },
   { date: "2027-01-02", tag: "Migliorato", title: "Una prima pagina più leggera", text: "Un saluto, dove scrivere e pochi temi. Gli esempi compaiono solo quando ne tocchi uno, nella web app e nell’app per PC." },
