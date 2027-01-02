@@ -19,7 +19,7 @@ export function ToTop() {
       const now = window.scrollY;
       // Qualche pixel di gioco: il dito che si assesta non la fa lampeggiare.
       if (Math.abs(now - last) > 6) { rising = now < last; last = now; }
-      element.dataset.shown = String((rising && now > window.innerHeight * .55) || now > road - 24);
+      element.dataset.shown = String((rising && now > window.innerHeight * .55) || (now > road - 24 && road > window.innerHeight * .55));
       element.style.setProperty("--passed", Math.min(1, window.scrollY / road).toFixed(3));
     };
     const later = () => { frame ||= requestAnimationFrame(read); };

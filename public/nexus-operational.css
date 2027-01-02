@@ -163,21 +163,6 @@
 }
 
 .nexus-operational__copy { max-width: 34rem; }
-.nexus-operational__eyebrow {
-  display: flex;
-  align-items: center;
-  gap: .8rem;
-  margin: 0 0 1.5rem;
-  color: color-mix(in srgb, var(--nexus-state-accent) 66%, var(--nexus-mist));
-  font: 700 .65rem/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
-  letter-spacing: .18em;
-}
-.nexus-operational__eyebrow i {
-  width: 1.7rem;
-  height: 1px;
-  background: var(--nexus-state-accent);
-  box-shadow: 0 0 .65rem color-mix(in srgb, var(--nexus-state-accent) 48%, transparent);
-}
 .nexus-operational h1 {
   margin: 0;
   color: var(--nexus-ice);
@@ -191,7 +176,7 @@
   font: inherit;
   font-style: normal;
 }
-.nexus-operational__copy > p:not(.nexus-operational__eyebrow) {
+.nexus-operational__copy > p {
   max-width: 31rem;
   margin: 1.8rem 0 0;
   color: color-mix(in srgb, var(--nexus-mist) 72%, transparent);
@@ -211,9 +196,9 @@
   justify-content: center;
   padding: .85rem 1.15rem;
   border-radius: .55rem;
-  font: 700 .68rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
-  letter-spacing: .11em;
-  text-transform: uppercase;
+  font-family: inherit;
+  font-size: .9rem;
+  font-weight: 600;
   cursor: pointer;
 }
 .nexus-operational__primary {
@@ -292,8 +277,8 @@
     font-size: clamp(2rem, 10vw, 3.25rem);
     overflow-wrap: anywhere;
   }
-  .nexus-operational__eyebrow, .nexus-operational__actions { justify-content: center; }
-  .nexus-operational__copy > p:not(.nexus-operational__eyebrow) { margin-inline: auto; }
+  .nexus-operational__actions { justify-content: center; }
+  .nexus-operational__copy > p { margin-inline: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

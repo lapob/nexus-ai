@@ -33,7 +33,6 @@ export default function GlobalError({
         <main className="nexus-operational-page" id="main-content">
           <NexusOperationalState
             state="error"
-            eyebrow="Qualcosa non va"
             title="NexusNXS richiede"
             emphasis="attenzione."
             description="L’interfaccia si è interrotta prima di completare il caricamento."

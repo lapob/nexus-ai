@@ -61,7 +61,6 @@ export function NexusPresence({
 
 export function NexusOperationalState({
   state,
-  eyebrow,
   title,
   emphasis,
   description,
@@ -69,7 +68,6 @@ export function NexusOperationalState({
   urgent = false,
 }: {
   state: NexusPresenceState;
-  eyebrow: string;
   title: string;
   emphasis: string;
   description: string;
@@ -86,7 +84,6 @@ export function NexusOperationalState({
     >
       <NexusPresence state={state} />
       <div className="nexus-operational__copy">
-        <p className="nexus-operational__eyebrow"><i aria-hidden="true" /> {eyebrow}</p>
         <h1>{title}<br /><em>{emphasis}</em></h1>
         <p>{description}</p>
         {children ? <div className="nexus-operational__actions">{children}</div> : null}

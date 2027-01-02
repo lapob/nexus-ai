@@ -1,5 +1,6 @@
 "use client";
 import { ProductPhoto, photographedVersion, type ProductView } from "./ProductPhoto";
+import { t } from "../../i18n/locale";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, ArrowUpRight, BrainCircuit, House, Monitor, Search, ShieldCheck, Sparkles } from "lucide-react";
@@ -147,7 +148,7 @@ export function SiteHeader({ pathname = "/" }: { pathname?: string }) {
     </header>
     <CommandPalette />
     {/* Landmark for the phone brand link (fixed child: the wrapper takes no space). */}
-    <nav aria-label="Homepage">
+    <nav className="nxs-home-link" aria-label="Homepage">
       <HardNavigationLink className="nxs-floating-brand" data-awake={open || chromeAwake} href="/" aria-label="NexusNXS, homepage" onClick={() => open && setNavigating(true)}>
         <Image className="nxs-brand__icon" src="/nexus-mark.webp?v=5" alt="" width={48} height={48} priority unoptimized />
       </HardNavigationLink>
@@ -215,6 +216,6 @@ export function ProductMockup({ view = "home" }: { view?: ProductView }) {
   return <figure className="product-mockup product-mockup--real desktop">
     <div className="mockup-glow" aria-hidden="true" />
     <div className="device-frame"><ProductPhoto view={view} /></div>
-    <figcaption>Foto vera dell’app, versione {photographedVersion}</figcaption>
+    <figcaption>{t("Foto vera dell’app, versione {0}", photographedVersion)}</figcaption>
   </figure>;
 }

@@ -221,13 +221,11 @@ test("renders NexusNXS-owned maintenance and not-found states", async () => {
   const maintenanceHtml = await maintenance.text();
   assert.match(maintenanceHtml, /data-nexus-state="maintenance"/);
   assert.match(maintenanceHtml, /aria-busy="false"/);
-  assert.match(maintenanceHtml, /Lavori in corso/);
   assert.match(maintenanceHtml, /Sto lavorando/);
 
   assert.equal(missing.status, 404);
   const missingHtml = await missing.text();
   assert.match(missingHtml, /data-nexus-state="not-found"/);
-  assert.match(missingHtml, /NEXUSNXS · 404/);
   assert.match(missingHtml, /<title>Pagina non trovata — NexusNXS<\/title>/);
   assert.match(missingHtml, /<meta name="robots" content="noindex"\s*\/?>/);
   assert.equal((missingHtml.match(/rel="canonical"/g) ?? []).length, 1);

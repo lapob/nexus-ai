@@ -19,7 +19,6 @@ export default function ErrorPage({
     <main className="nexus-operational-page" id="main-content">
       <NexusOperationalState
         state="error"
-        eyebrow="Qualcosa non va"
         title="Controlliamo"
         emphasis="insieme."
         description="La pagina ha incontrato un problema temporaneo. Puoi riprovare senza cambiare percorso."

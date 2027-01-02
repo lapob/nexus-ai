@@ -1,7 +1,7 @@
 /* The page fades before the navigation; at the very top there is nothing to hide, so the sky stays whole. */
 :root { --nxs-chrome-fade: linear-gradient(#050d11f7 74%, #050d1199 88%, #050d1100); }
 @supports (animation-timeline: scroll()) {
-  nav[aria-label="Homepage"]::before, .nxs-desktop-header::before { animation: nxs-chrome-fade linear both; animation-timeline: scroll(root); animation-range: 0 140px; }
+  .nxs-home-link::before, .nxs-desktop-header::before { animation: nxs-chrome-fade linear both; animation-timeline: scroll(root); animation-range: 0 140px; }
   @keyframes nxs-chrome-fade { from { opacity: 0; } }
 }
 
@@ -48,7 +48,7 @@
 }
 
 /* What scrolls under the two floating buttons fades out before reaching them: no text behind the icons. */
-nav[aria-label="Homepage"]::before {
+.nxs-home-link::before {
   content: "";
   position: fixed;
   inset: 0 0 auto;
@@ -201,7 +201,7 @@ body.menu-open .nexus-connectivity { visibility: hidden; pointer-events: none; }
 }
 
 @media (min-width: 960px) {
-  .nxs-floating-brand, .nxs-menu-toggle, .nxs-nav, nav[aria-label="Homepage"]::before { display: none; }
+  .nxs-floating-brand, .nxs-menu-toggle, .nxs-nav, .nxs-home-link::before { display: none; }
   .nxs-desktop-header {
     position: fixed;
     inset: 0 0 auto;

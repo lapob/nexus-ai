@@ -13,7 +13,6 @@ export default function NotFound() {
     <main className="nexus-operational-page" id="main-content">
       <NexusOperationalState
         state="not-found"
-        eyebrow="NEXUSNXS · 404"
         title="Questa pagina"
         emphasis="non è qui."
         description="Questa pagina non esiste o è stata spostata."
