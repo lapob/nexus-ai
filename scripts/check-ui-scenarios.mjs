@@ -826,7 +826,8 @@ const scenarios = [
     await page.waitForSelector('.answer-text'); await page.waitForTimeout(900);
     // Durante la generazione l'utente risale di poco: non deve essere riportato giù al token successivo.
     // Il ragionamento si richiude e la pagina si accorcia: crescendo la risposta, il punto letto resta quello.
-    await page.$eval('.scroll', (element) => element.addEventListener('wheel', () => { window.__reading = element.scrollTop - 60; }, { once: true, passive: true }));
+    // Il punto letto si prende appena finito il gesto: misurato prima, la pagina che segue la risposta lo cambia ancora.
+    await page.$eval('.scroll', (element) => element.addEventListener('wheel', () => { const from = performance.now(); window.__reading = element.scrollTop; const sample = () => { window.__reading = Math.min(window.__reading, element.scrollTop); if (performance.now() - from < 120) requestAnimationFrame(sample); }; sample(); }, { once: true, passive: true }));
     await page.hover('.scroll'); await page.mouse.wheel(0, -60);
     await page.waitForFunction(() => { const element = document.querySelector('.scroll'); return element.scrollHeight - element.scrollTop - element.clientHeight >= 40 && document.querySelector('.trail-body').dataset.open === 'false'; }, null, { timeout: 8_000 }).catch(() => { throw new Error('scorrimento verso l\'alto annullato durante la risposta'); });
     if (await page.$eval('.scroll', (element) => element.scrollTop - window.__reading) > 2) throw new Error('la pagina ha spostato chi stava rileggendo');
