@@ -1,4 +1,4 @@
-const CACHE_NAME = "nexusnxs-operational-v3";
+const CACHE_NAME = "nexusnxs-operational-v4";
 const OFFLINE_RESOURCES = [
   "/offline.html",
   "/nexus-operational.css",
@@ -37,7 +37,7 @@ self.addEventListener("fetch", (event) => {
   const offlineResponse = async () => {
     const cache = await caches.open(CACHE_NAME);
     const fallback = await cache.match("/offline.html", { ignoreSearch: true });
-    if (!fallback) return new Response("NexusNXS non è raggiungibile", { status: 503 });
+    if (!fallback) return new Response("Offline", { status: 503 });
     const headers = new Headers(fallback.headers);
     headers.set("Cache-Control", "no-store");
     headers.set("X-NexusNXS-State", "offline");

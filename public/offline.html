@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -13,17 +13,15 @@
   <body class="nexus-operational-body">
     <main class="nexus-operational-page" id="main-content">
       <section class="nexus-operational" data-nexus-state="offline" role="status" aria-live="polite">
-        <div class="nexus-presence" data-nexus-presence data-state="offline" role="img" aria-label="Presenza NexusNXS · NexusNXS non è raggiungibile">
+        <div class="nexus-presence" data-nexus-presence data-state="offline" role="img" aria-label="NexusNXS, offline">
           <canvas aria-hidden="true"></canvas>
           <span class="nexus-presence__core" aria-hidden="true"><img src="/nexus-icon.png" alt="" width="88" height="88" /></span>
           <span class="nexus-presence__phase" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         </div>
         <div class="nexus-operational__copy">
-          <p class="nexus-operational__eyebrow"><i aria-hidden="true"></i> NEXUSNXS · OFFLINE</p>
-          <h1>Server NexusNXS<br /><em>non raggiungibili.</em></h1>
-          <p>Riconnessione automatica in background. Questa presenza resta disponibile perché hai già visitato nexusnxs.com.</p>
+          <h1>Offline</h1>
           <div class="nexus-operational__actions">
-            <button class="nexus-operational__primary" type="button" data-nexus-retry>Riprova</button>
+            <button class="nexus-operational__primary" type="button" data-nexus-retry aria-label="Retry"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3.5V8h-4.5"/></svg></button>
           </div>
         </div>
       </section>

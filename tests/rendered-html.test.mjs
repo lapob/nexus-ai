@@ -293,11 +293,11 @@ test("ports the deterministic NexusNXS presence and caches only its offline shel
   assert.match(styles, /overflow-wrap: anywhere/);
   assert.match(component, /data-nexus-presence/);
   assert.match(runtime, /useEffect/);
-  assert.match(offline, /Server NexusNXS[\s\S]*non raggiungibili/);
+  assert.match(offline, /<h1>Offline<\/h1>/);
   assert.match(offline, /<body class="nexus-operational-body">/);
   assert.doesNotMatch(offline, /<body[^>]+style=/);
   assert.match(serviceWorker, /OFFLINE_RESOURCES/);
-  assert.match(serviceWorker, /nexusnxs-operational-v3/);
+  assert.match(serviceWorker, /nexusnxs-operational-v4/);
   assert.match(serviceWorker, /request\.mode !== "navigate"/);
   assert.match(serviceWorker, /key\.startsWith\("nexusnxs-operational-"\)/);
   assert.doesNotMatch(serviceWorker, /cache\.put\(request/);
