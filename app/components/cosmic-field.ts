@@ -235,10 +235,11 @@ void main() {
     // A fast scroll stretches the body: near grains run ahead of the far ones.
     at.y -= uClock.z*(aSeed.w - .35)*small*.1;
     at += vec2(sin(drift*(.3 + aSeed.y*.4) + aSeed.x*TAU), cos(drift*(.25 + aSeed.z*.3) + aSeed.y*TAU))*(.7 + away*5.);
-    float order = aSeed.y, arrive = ease((uState.z - order*.38)/.62);
-    if (arrive < 1.) {
-      vec2 start = at + (sky*uView - at)*1.45, path = at - start;
-      at = mix(start, at, arrive) + vec2(-path.y, path.x)*.44*(aSeed.x < .5 ? 1. : -1.)*arrive*(1. - arrive);
+    // The body is made of the sky: every grain is a star that falls in, the nearest first, turns with the others and brakes as it lands.
+    float pull = clamp((uState.z - .28*min(1., length(star - uPlaceA.xy)/max(uView.x, uView.y)*1.4) - .08*aSeed.y)/.64, 0., 1.), slow = 1. - pull*pull, landed = 1. - slow*slow;
+    if (landed < 1.) {
+      at = uPlaceA.xy + rot(-2.1*landed*(1. - landed))*(mix(star, at, landed) - uPlaceA.xy);
+      light = mix(.05 + aSeed.w*aSeed.w*.2, light, landed);
     }
     size = 1.1 + pow(aSeed.w, 9.)*2.3 + z*.7;
     vSoft = step(.992, aSeed.w);
