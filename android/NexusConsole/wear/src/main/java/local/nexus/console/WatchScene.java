@@ -138,7 +138,7 @@ final class WatchScene extends FrameLayout {
     }
 
     /** La luce dietro ai valori del PC è il suo sforzo: ciano quando è tranquillo, ambra e poi rossa quando non lo è. */
-    void setLoad(float load) { sky.setGlow(WatchPages.PC, LoadTone.color(load), .3f + .5f * load); }
+    void setLoad(float load) { for (int page : new int[] { WatchPages.PC, WatchPages.SYSTEM }) sky.setGlow(page, LoadTone.color(load), .3f + .5f * load); }
 
     /** Il PC ha smesso di faticare. */
     void calm() { sky.relax(); }
@@ -633,9 +633,9 @@ final class WatchScene extends FrameLayout {
     void glowVolume(int percent, boolean muted) { sky.setGlow(WatchPages.AUDIO, muted ? WatchStage.WARM : sky.coverTone(), .15f + Math.max(0, percent) / 100f * .6f); }
 
     private float turned;
-    private long lastTurn, pagedAt;
+    private long lastTurn, pagedAt, sensedAt;
 
-    /** Ghiera o corona: volume nella pagina Audio, altrimenti una pagina per scatto; prima della prima ci sono le app aperte. */
+    /** Ghiera o corona: volume nella pagina Audio, sensori nel Sistema, altrimenti una pagina per scatto; prima della prima ci sono le app aperte. */
     boolean rotate(float axis) {
         if (asking) return true;
         long now = android.os.SystemClock.uptimeMillis();
@@ -659,6 +659,15 @@ final class WatchScene extends FrameLayout {
             showVolume(Math.max(0, Math.min(100, pages.volume() + steps)));
             listener.onVolume(pages.volume(), false);
             return true;
+        }
+        // Nel sistema la corona passa da un sensore all'altro; finita l'orbita torna a cambiare pagina.
+        if (sheet == null && page == WatchPages.SYSTEM && now - pagedAt > 600L) {
+            turned += forward;
+            if (Math.abs(turned) < ROTARY_STEP) return true;
+            int step = turned > 0 ? 1 : -1;
+            if (pages.sensors.step(step)) { turned = 0f; sensedAt = now; return true; }
+            if (now - sensedAt < 600L) { turned = 0f; sensedAt = now; return true; }
+            turned -= forward;
         }
         // Lo stesso vale per l'elenco delle app: chi sta girando pagina non ci resta dentro.
         if (listScrolls(forward > 0 ? 1 : -1) && (sheet != null || now - pagedAt > 600L)) {

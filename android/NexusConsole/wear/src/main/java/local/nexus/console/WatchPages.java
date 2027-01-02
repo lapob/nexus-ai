@@ -19,12 +19,12 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * Le quattro pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
+ * Le cinque pagine dell'orologio, disegnate sulla forma tonda: ogni elemento ha il suo posto in frazioni del diametro,
  * così la stessa pagina entra uguale in un orologio piccolo e in uno grande. L'ordine è quello del telefono: prima
- * come sta il PC, poi le app, il nucleo in mezzo e l'audio. Ciò che si regola di rado sta in {@link WatchSettings}.
+ * come sta il PC, poi le app, il nucleo in mezzo, l'audio e i sensori del sistema. Ciò che si regola di rado sta in {@link WatchSettings}.
  */
 final class WatchPages {
-    static final int PC = 0, APPS = 1, CORE = 2, AUDIO = 3, COUNT = 4;
+    static final int PC = 0, APPS = 1, CORE = 2, AUDIO = 3, SYSTEM = 4, COUNT = 5;
     /** Altezza del nucleo, in frazioni del diametro: la scena vi porta i suoi grani. */
     static final float CORE_Y = .345f;
     /** Quanto è largo il tasto sul nucleo. */
@@ -54,6 +54,7 @@ final class WatchPages {
         /** Il dito tira il nucleo verso una parte. */
         void lean(float x, float y);
         void openAssistant();
+        void settings();
     }
 
     final FrameLayout[] pages = new FrameLayout[COUNT];
@@ -62,8 +63,9 @@ final class WatchPages {
     private final Commands commands;
     private final TextView[] values = new TextView[4];
     private final Surge surge = new Surge(4);
-    private TextView clock, track, artist, level, uptime;
+    private TextView clock, track, artist, level, plan;
     private WatchWave wave;
+    final WatchSensors sensors;
     private WatchKey all, engine, search, images;
     private boolean known;
     private final PartPower searchPower = new PartPower(PowerPace.RESEARCH), imagesPower = new PartPower(PowerPace.IMAGES);
@@ -88,6 +90,7 @@ final class WatchPages {
         core(pages[CORE]);
         pc(pages[PC]);
         audio(pages[AUDIO]);
+        sensors = new WatchSensors(ui, size, pages[SYSTEM], commands::settings);
     }
 
     // #region Costruzione
@@ -390,11 +393,12 @@ final class WatchPages {
     private void pc(FrameLayout page) {
         for (int place = 0; place < METRIC_ORDER.length; place++) orbit(page, value(METRIC_ORDER[place]), METRIC_ANGLE[place], .21f);
         wave = new WatchWave(ui);
-        wave.setLayoutParams(new FrameLayout.LayoutParams(Math.round(size * .42f), Math.round(size * .15f)));
+        wave.setLayoutParams(new FrameLayout.LayoutParams(Math.round(size * .46f), Math.round(size * .17f)));
         wave.setOnClickListener(view -> { WatchTouch.feel(WatchTouch.PRESS); commands.strain(view); });
-        place(page, wave, size, .5f, .515f, .42f);
-        uptime = line(12, NexusUi.MUTED, false);
-        place(page, uptime, size, .5f, .598f, .4f);
+        place(page, wave, size, .5f, .535f, .46f);
+        // Solo a spegnimento deciso: l'ora in cui succede.
+        plan = line(13, WatchStage.WARM, true);
+        place(page, plan, size, .5f, .43f, .3f);
         int diameter = Math.round(size * .2f);
         WatchKey restart = new WatchKey(ui, diameter).set("restart", "Riavvia il computer, dopo la conferma", false, true);
         WatchKey shutdown = new WatchKey(ui, diameter).set("power", "Spegni il computer, dopo la conferma", true, true);
@@ -461,8 +465,8 @@ final class WatchPages {
 
         wave.show();
         planned = WatchTimer.planned(s);
-        set(uptime, planned.isEmpty() ? Formats.formatUptime(s.optLong("uptimeSeconds")) : planned.replaceFirst("^.*alle", "Alle"));
-        uptime.setTextColor(planned.isEmpty() ? NexusUi.MUTED : WatchStage.WARM);
+        set(plan, planned.replaceFirst("^.*alle ", ""));
+        sensors.update(s);
         timer.set("timer", planned.isEmpty() ? "Spegni il PC tra un po'" : planned, false, !planned.isEmpty());
     }
 

@@ -139,7 +139,6 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         });
         menu = new WatchMenu(ui, size, new WatchMenu.Choice() {
             @Override public void page(int page) { scene.jump(page); }
-            @Override public void settings(View from) { showSettings(); }
             @Override public void app(String id) { scene.jump(WatchPages.APPS); apps.launch(id); }
             @Override public boolean canSwitch() { return online && !apps.opened().isEmpty(); }
             @Override public void switcher() { onSwitch(); }
@@ -218,6 +217,8 @@ public final class WatchActivity extends Activity implements ConsoleSession.Host
         strainShown = scene.showing(strain);
         apps.setActive(appsWanted());
     }
+
+    @Override public void settings() { showSettings(); }
 
     private void showSettings() { scene.openSheet(settings, settings.view()); settings.open(session); }
 

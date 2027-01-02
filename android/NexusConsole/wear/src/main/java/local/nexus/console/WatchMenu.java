@@ -19,16 +19,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tutto Control in un'orbita: pagine, app preferite e impostazioni girano attorno al nome di ciò che si indica, ognuna con
+ * Tutto Control in un'orbita: pagine e app preferite girano attorno al nome di ciò che si indica, ognuna con
  * il suo valore nell'anello. La corona fa il giro, un tocco va dritto. Si tira fuori scorrendo verso destra dal nucleo, o
  * tenendo premuto ovunque.
  */
 @SuppressLint("ViewConstructor")
 final class WatchMenu extends FrameLayout implements WatchSheet {
-    interface Choice { void page(int page); void settings(View from); void app(String id); boolean canSwitch(); void switcher(); void assistant(); List<WatchList.Row> favourites(); /** Quanto è pieno e che cosa dice la pagina, adesso. */ int level(int page); String now(int page); }
+    interface Choice { void page(int page); void app(String id); boolean canSwitch(); void switcher(); void assistant(); List<WatchList.Row> favourites(); /** Quanto è pieno e che cosa dice la pagina, adesso. */ int level(int page); String now(int page); }
 
     /** Nello stesso ordine in cui si scorrono (vedi {@link WatchPages}), con i nomi del telefono. */
-    static final String[][] PAGES = { { "Panoramica", "load" }, { "App", "apps" }, { "Nucleo", "nexus" }, { "Audio", "volume" } };
+    static final String[][] PAGES = { { "Panoramica", "load" }, { "App", "apps" }, { "Nucleo", "nexus" }, { "Audio", "volume" }, { "Sistema", "system" } };
     private static final float ORBIT = .352f, NODE = .19f, NEAR = 1.2f, WORDS = .46f;
     private static final int NAME_SP = 16, NAME_LEAST_SP = 11;
 
@@ -97,7 +97,6 @@ final class WatchMenu extends FrameLayout implements WatchSheet {
         if (choice.canSwitch()) rows.add(new WatchList.Row("Passa a…").glyph("front").action("", choice::switcher));
         // Le app più usate si aprono da qualunque pagina, senza cercarle nell'elenco.
         rows.addAll(choice.favourites());
-        rows.add(new WatchList.Row("Impostazioni").glyph("tune").action("", () -> choice.settings(this)));
         StringBuilder next = new StringBuilder();
         for (WatchList.Row row : rows) next.append(row.title).append('|').append(row.glyph).append(row.lit).append(row.picture != null).append('\n');
         this.rows = rows;
