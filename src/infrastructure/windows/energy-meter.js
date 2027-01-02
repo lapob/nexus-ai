@@ -4,8 +4,9 @@
  *
  * - Processore: contatore di energia interno (RAPL) che Windows pubblica in «Energy Meter». È cumulativo: tra due
  *   letture non si perde nulla. Comprende la grafica integrata.
- * - Scheda grafica: potenza dell'intera scheda (ADL, la libreria del driver AMD), letta ogni secondo.
- * Un solo PowerShell sempre acceso, a bassa priorità: una riga ogni cinque secondi, nessun nome di programma.
+ * - Scheda grafica: potenza dell'intera scheda (ADL, la libreria del driver AMD), letta ogni tre secondi:
+ *   altri programmi interrogano gli stessi sensori e ogni lettura in più li mette in fila.
+ * Un solo PowerShell sempre acceso, a bassa priorità: una riga ogni sei secondi, nessun nome di programma.
  */
 const { spawn } = require('node:child_process');
 const { AMD_BOARD_TYPE } = require('./amd-board-sensors');
@@ -30,9 +31,9 @@ ${AMD_BOARD_TYPE}
 $clock = [Diagnostics.Stopwatch]::StartNew()
 while ($true) {
   $sum = 0; $count = 0
-  foreach ($second in 1..5) {
+  foreach ($turn in 1..2) {
     if ($board) { try { $watts = [NexusBoard]::Read(); if ($watts -gt 0) { $sum += $watts; $count++ } } catch { $board = $false } }
-    Start-Sleep -Milliseconds 1000
+    Start-Sleep -Milliseconds 3000
   }
   $cpu = Get-CimInstance Win32_PerfRawData_PowerMeterCounter_EnergyMeter -Filter "Name='RAPL_Package0_PKG'"
   $line = @{ ms = $clock.ElapsedMilliseconds; cpu = if ($cpu) { [string]$cpu.Energy } else { $null }; gpu = if ($count) { [math]::Round($sum / $count, 1) } else { $null } } | ConvertTo-Json -Compress

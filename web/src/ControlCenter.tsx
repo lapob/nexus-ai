@@ -95,7 +95,7 @@ function Models({ settings, save, notify }: { settings: Any; save: (patch: Any) 
         ? { autoSelectModel: true } : { autoSelectModel: false, chatModel: value, model: value })}
         options={[{ value: 'auto', label: 'Automatico', hint: 'Sceglie il modello migliore per ogni richiesta' },
           ...models.map((model) => ({ value: String(model.id), label: String(model.name || model.id), hint: model.recommended ? 'Consigliato' : undefined }))]} />
-      <Switch label="Modalità agente" hint="Naviga in un browser separato, legge e crea file, usa le finestre aperte. Chiede conferma prima di ogni azione con effetti. Pagine e file letti passano dal servizio per ragionarci sopra." checked={settings.agentMode === true} onChange={(value) => void save({ agentMode: value })} />
+      <Switch label="Modalità agente" hint="Usa browser, file e finestre di questo computer. Chiede conferma prima di ogni azione con effetti." checked={settings.agentMode === true} onChange={(value) => void save({ agentMode: value })} />
       <label htmlFor="temperature">Creatività · {Number(settings.temperature ?? 0.3).toFixed(1)}</label>
       <input id="temperature" type="range" min="0" max="1" step="0.1" defaultValue={settings.temperature ?? 0.3}
         style={{ '--value': Number(settings.temperature ?? 0.3) } as CSSProperties}
@@ -182,7 +182,7 @@ function Phone({ notify }: { notify: (text: string) => void }) {
   };
   return (
     <>
-      <p className="muted">Inquadra il QR con il telefono da collegare. Il codice vale pochi minuti e si può revocare.</p>
+      <p className="muted">Inquadra il QR con il telefono.</p>
       <button type="button" className="primary" disabled={busy} onClick={() => void connect()}><Icon name="plus" />{busy ? 'Preparo…' : 'Collega un telefono'}</button>
       {pairing && (
         <div className="pairing">
@@ -226,7 +226,7 @@ function Memory({ settings, save, notify }: { settings: Any; save: (patch: Any) 
   const visible = (items ?? []).filter((item) => item.content.toLocaleLowerCase('it').includes(query.toLocaleLowerCase('it')));
   return (
     <>
-      <Switch label="Memoria automatica" hint="Ricorda fatti utili dalle conversazioni (mai dati sensibili). Spenta: solo ciò che chiedi di ricordare."
+      <Switch label="Memoria automatica" hint="Mai dati sensibili."
         checked={settings.memoryMode === 'automatic'} onChange={(value) => void save({ memoryMode: value ? 'automatic' : 'explicit' })} />
       {digest && digest.added.length > 0 && (
         <section className="digest" aria-label="Riepilogo della settimana">
@@ -289,7 +289,6 @@ function Workspace({ notify }: { notify: (text: string) => void }) {
   useEffect(() => { void bridge().getWorkspace().then(setWorkspace).catch(() => setWorkspace(null)); }, []);
   return (
     <>
-      <p className="muted">La cartella di lavoro su cui l’agente può leggere e, con il tuo consenso, modificare file.</p>
       <div className="card"><strong>{workspace?.active ? workspace.name : 'Nessuna cartella'}</strong><small>{workspace?.active ? workspace.path : 'Scegli una cartella per lavorare sui tuoi progetti.'}</small></div>
       <Row>
         <button type="button" className="primary" onClick={async () => { try { setWorkspace(await bridge().selectWorkspace()); } catch (error) { notify(message(error, 'Cartella non disponibile.')); } }}>Scegli cartella</button>
@@ -324,7 +323,7 @@ function System({ notify }: { notify: (text: string) => void }) {
   const updateLabel: Record<string, string> = { disabled: 'Aggiornamenti disattivati', checking: 'Controllo…', current: 'Aggiornato', available: `Disponibile la ${update?.version || 'nuova versione'}`, downloading: 'Scarico l’aggiornamento…', ready: update?.automatic ? `La ${update?.version || 'nuova versione'} si installa da sola quando non usi l’app` : 'Aggiornamento pronto', installing: 'Riavvio in corso…', paused: 'Distribuzione in pausa', deferred: 'In arrivo a breve', error: update?.phase === 'download' ? 'Download interrotto' : 'Controllo non riuscito' };
   return (
     <>
-      {startup?.available && <Switch label="Avvio con Windows" hint="Il motore resta attivo in background; l’interfaccia si apre quando serve."
+      {startup?.available && <Switch label="Avvio con Windows" hint="Resta in attesa senza aprire la finestra."
         checked={startup.enabled === true} onChange={async (value) => setStartup(await bridge().configureStartup(value))} />}
       <div className="card">
         <strong>Versione {update?.currentVersion || update?.version || '—'}</strong>
@@ -369,7 +368,7 @@ function VoiceDesktop() {
   const [wakeWord, setWakeWord] = useState(wakeWordEnabled);
   return (
     <>
-      <Switch label="Parola di attivazione «Nexus»" hint="Dì «Nexus» e l’entità ti ascolta in voce live. Il riconoscimento è locale; si sospende mentre parli o ascolta."
+      <Switch label="Parola di attivazione «Nexus»" hint="Si riconosce su questo computer."
         checked={wakeWord} onChange={(value) => { setWakeWordEnabled(value); setWakeWord(value); }} />
       <Row><button type="button" className="secondary" onClick={() => void bridge().openVoiceSettings()}>Impostazioni voce di Windows</button></Row>
     </>
@@ -385,7 +384,7 @@ function Data({ notify, onImported }: { notify: (text: string) => void; onImport
   const strong = passphrase.length >= 12;
   return (
     <>
-      <p className="muted">Backup cifrato di impostazioni, memoria e cronologia. Senza la frase segreta il file non si può aprire.</p>
+      <p className="muted">Senza la frase segreta il file non si può aprire.</p>
       <label htmlFor="backup-pass">Frase segreta (almeno 12 caratteri)</label>
       <input id="backup-pass" className="field" type="password" autoComplete="new-password" value={passphrase} onChange={(event) => setPassphrase(event.target.value)} />
       <Row>

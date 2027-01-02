@@ -16,7 +16,7 @@ import { Icon } from './Icon';
 import { mindName } from './minds';
 import { useMenuPlacement } from './menu-placement';
 import { VoiceWave } from './VoiceWave';
-import { CATEGORIES, greeting, mixedSuggestions, needsInput, sample } from './prompts';
+import { CATEGORIES, greeting, needsInput, sample } from './prompts';
 import type { SlashCommand } from './slash-commands';
 import { useFocusMode } from './focus';
 import { getAppearance, onAppearance } from './appearance';
@@ -359,14 +359,13 @@ export function App() {
     if (next === getState().workspace) transition(() => setProjectsOpen(false)); else chooseWorkspace(next);
   }, [chooseWorkspace]);
   const panelDoc = usePanel();
-  // Home dinamica: categoria scelta e rotazione dei suggerimenti (nuova a ogni conversazione o con «Altre idee»).
+  // Home: saluto, casella e temi. Gli esempi arrivano toccando un tema, ogni volta diversi.
   const [category, setCategory] = useState<string | null>(null);
   const [roll, setRoll] = useState(0);
   const suggestions = useMemo(() => {
-    // Nello spazio Codice le idee sono solo di codice.
-    const picked = CATEGORIES.find((item) => item.id === (workspace === 'code' ? 'code' : category));
-    return picked ? sample(picked.prompts, 4).map((text) => ({ text, icon: picked.icon })) : mixedSuggestions(4);
-  }, [category, roll, workspace]); // eslint-disable-line react-hooks/exhaustive-deps
+    const picked = CATEGORIES.find((item) => item.id === category);
+    return picked ? sample(picked.prompts, 4).map((text) => ({ text, icon: picked.icon })) : [];
+  }, [category]);
   const hello = useMemo(() => greeting(), [roll]); // eslint-disable-line react-hooks/exhaustive-deps
   const [slashIndex, setSlashIndex] = useState(0);
   const slash = slashCommands?.matchSlash(draft) ?? null;
@@ -1156,7 +1155,7 @@ export function App() {
       <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-collapsed={sidebarHidden} data-live={live} data-live-phase={livePhase ?? undefined} data-panel={Boolean(panelDoc)} data-focus={focusMode} data-workspace={workspace} data-projects={projectsOpen} data-board={boardOpen} data-swap={swap?.to} data-swap-phase={swap?.phase} data-access={access} data-turn={turning}>
         <aside className="sidebar glass" aria-label="Conversazioni" aria-hidden={compact && sidebarAway ? true : undefined} inert={compact && sidebarAway ? true : undefined}>
           <OrbitRail brand={brandIcon} listOpen={compact || !sidebarHidden} onToggleList={compact ? () => setSidebarOpen(false) : toggleSidebar}
-            create={{ id: 'new', label: 'Nuova', icon: 'compose', run: startNew, disabled: generating }}
+            create={{ id: 'new', label: 'Nuova chat', icon: 'compose', run: startNew, disabled: generating }}
             items={[
               { id: 'chat', label: 'Chat', icon: 'chat', active: !page && shownWorkspace === 'chat', disabled: generating, run: () => openWorkspace('chat') },
               { id: 'code', label: 'Codice', icon: 'code', active: !page && shownWorkspace === 'code', disabled: generating, run: () => openWorkspace('code') },
@@ -1247,16 +1246,15 @@ export function App() {
                     <button key={item.id} type="button" className="category" aria-pressed={category === item.id} data-active={category === item.id}
                       onClick={() => setCategory((current) => current === item.id ? null : item.id)}><Icon name={item.icon} size={17} />{item.label}</button>
                   ))}
-                  <button type="button" className="category shuffle" aria-label="Altre idee" title="Altre idee" onClick={() => setRoll((value) => value + 1)}><Icon name="shuffle" size={17} /></button>
                 </div>}
-                <div className="suggestions" key={`${category ?? 'mix'}-${roll}`}>
+                {suggestions.length > 0 && <div className="suggestions" key={category}>
                   {suggestions.map((suggestion, index) => (
                     <m.button key={suggestion.text} type="button" className="chip glass" onClick={() => offline || needsInput(suggestion.text) ? prefill(suggestion.text) : void send(suggestion.text)}
                       initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.05 * index + 0.08 }}>
                       <Icon name={suggestion.icon} size={17} /><span>{suggestion.text.replace(/:\s$/, '…')}</span>
                     </m.button>
                   ))}
-                </div>
+                </div>}
               </section>
             ) : (
               <ol className="thread" key={conversation!.id} aria-live="polite" aria-busy={generating}>
@@ -1380,7 +1378,7 @@ export function App() {
               </li>
             ))}</ul>}
             <textarea ref={inputRef} value={draft} rows={1} maxLength={platform.kind === 'desktop' ? 48_000 : 12_000}
-              placeholder={recording ? 'Ti ascolto… parla, mi fermo quando fai una pausa' : transcribing ? 'Trascrivo…' : workspace === 'code' ? 'Descrivi cosa costruire o incolla il codice…' : 'Scrivi a NexusNXS…   / per i comandi'} aria-label="Messaggio"
+              placeholder={recording ? 'Ti ascolto… parla, mi fermo quando fai una pausa' : transcribing ? 'Trascrivo…' : workspace === 'code' ? 'Descrivi cosa costruire…' : 'Scrivi a NexusNXS…'} aria-label="Messaggio"
               onChange={(event) => { setDraft(event.target.value); setSlashIndex(0); pulseCore(0.22); }} onKeyDown={onComposerKey} autoFocus readOnly={Boolean(recording) || transcribing}
               onPaste={(event) => { const files = [...event.clipboardData.files]; if (files.length && caps.attachments && platform.acceptsDroppedFiles) { event.preventDefault(); void addFiles(files); } }} />
             <div className="composer-bar">
@@ -1583,7 +1581,6 @@ function ConversationList({ onPick, onEditProject, disabled, workspace }: { onPi
       )}
       {/* Su schermi bassi la lista scorre: deve restare raggiungibile da tastiera anche se vuota. */}
       <nav className="conversation-list" aria-label="Cronologia" tabIndex={0}>
-        {conversations.length === 0 && <p className="muted empty-list">{project ? 'Le chat nuove aperte qui useranno istruzioni e file del progetto.' : workspace === 'code' ? 'Le sessioni di codice appariranno qui.' : 'Le tue chat appariranno qui.'}</p>}
         {groups.map((group) => (
           <section key={group.label} className="conversation-group" aria-label={group.label}>
             <h3>{group.label === 'Fissate' && <Icon name="pin" size={13} />}{group.label}</h3>
@@ -1643,7 +1640,7 @@ function ProfileMenu({ status, onSettings, onShortcuts }: { status: ServiceStatu
     <div className="profile" ref={root} onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)}>
       <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Profilo: ${who}, ${STATUS_LABEL[status]}`} title={who} onClick={() => setOpen((value) => !value)}>
         {/* Avatar-orbita: l'anello gira con lo stato del servizio, l'icona dice da dove stai usando NexusNXS. */}
-        <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={16} /></span><span className="orbit-label">Profilo</span>
+        <span className="avatar" data-status={status} aria-hidden="true"><i className="avatar-ring" /><Icon name={platform.kind === 'desktop' ? 'classic' : platform.kind === 'paired' ? 'phone' : 'user'} size={16} /></span>
       </button>
       <AnimatePresence>
         {open && (

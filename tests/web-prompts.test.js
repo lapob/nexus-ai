@@ -15,11 +15,9 @@ test('comandi «/»: elenco completo, filtro per nome, descrizione solo come rip
   assert.equal(matchSlash('/riassumi questo'), null, 'dopo uno spazio è testo normale');
 });
 
-test('suggerimenti dinamici: niente doppioni, categorie diverse, saluto per fascia oraria', async () => {
-  const { mixedSuggestions, sample, greeting, needsInput, CATEGORIES } = await load('prompts.ts');
+test('suggerimenti dinamici: niente doppioni, saluto per fascia oraria', async () => {
+  const { sample, greeting, needsInput, CATEGORIES } = await load('prompts.ts');
   for (let round = 0; round < 50; round += 1) {
-    const picked = mixedSuggestions(4);
-    assert.equal(new Set(picked.map((item) => item.icon)).size, 4);
     assert.equal(new Set(sample(CATEGORIES[0].prompts, 4)).size, 4);
   }
   assert.equal(greeting(new Date(2026, 0, 1, 9)), 'Buongiorno.');
@@ -47,15 +45,4 @@ test('cronologia: fissate in cima, poi oggi, ieri, 7 e 30 giorni, meno recenti',
   assert.deepEqual(groups.map((group) => [group.label, group.items.map((entry) => entry.id)]), [
     ['Fissate', ['f']], ['Oggi', ['a']], ['Ieri', ['b']], ['Ultimi 7 giorni', ['c']], ['Ultimi 30 giorni', ['d']], ['Meno recenti', ['e']]
   ]);
-});
-
-test('suggerimenti misti: categorie diverse, le prime adatte all ora', async () => {
-  const { mixedSuggestions, CATEGORIES } = await load('prompts.ts');
-  let seed = 7; const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const morning = mixedSuggestions(4, random, new Date(2026, 0, 1, 9));
-  assert.equal(morning.length, 4);
-  assert.equal(new Set(morning.map((item) => item.icon)).size, 4, 'una per categoria');
-  const morningIcons = CATEGORIES.filter((item) => ['plan', 'web', 'write'].includes(item.id)).map((item) => item.icon);
-  assert.ok(morning.filter((item) => morningIcons.includes(item.icon)).length >= 2);
-  for (const category of CATEGORIES) assert.ok(category.prompts.length >= 6, category.id);
 });

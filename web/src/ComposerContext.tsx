@@ -61,7 +61,7 @@ function MenuChip({ label, icon, chip, align = 'start', title, children }: {
   );
 }
 
-function Choice({ icon, title, hint, checked, onPick }: { icon?: IconName; title: string; hint: string; checked: boolean; onPick: () => void }) {
+function Choice({ icon, title, hint, checked, onPick }: { icon?: IconName; title: string; hint?: string; checked: boolean; onPick: () => void }) {
   return (
     <button type="button" role="menuitemradio" aria-checked={checked} data-plain={!icon || undefined} onClick={onPick}>
       {icon && <span className="code-env-icon"><Icon name={icon} size={17} /></span>}
@@ -88,16 +88,16 @@ function ProjectPicker({ notify, onEditProject }: { notify: (text: string) => vo
     if (conversation) assignProject(conversation, id);
   };
   return (
-    <MenuChip label={current ? `Progetto: ${current.name}` : 'Progetto: nessuno, inizia da zero'} title="Progetto della conversazione"
-      icon={current ? 'folder' : 'compose'} chip={<span>{current ? current.name : 'Inizia da zero'}</span>}>
+    <MenuChip label={current ? `Progetto: ${current.name}` : 'Scegli un progetto'} title="Progetto della conversazione"
+      icon={current ? 'folder' : 'compose'} chip={current && <span>{current.name}</span>}>
       {(close) => (
         <>
           <p className="code-env-title">{started ? 'Sposta la conversazione' : 'Dove nasce la conversazione'}</p>
-          <Choice icon="compose" title="Inizia da zero" hint="Nessun progetto: niente istruzioni o file aggiuntivi." checked={!current} onPick={() => { pick(null); close(); }} />
+          <Choice icon="compose" title="Nessun progetto" checked={!current} onPick={() => { pick(null); close(); }} />
           <div className="context-menu-list">
             {projects.slice(0, 12).map((project) => (
               <Choice key={project.id} icon="folder" title={project.name} checked={current?.id === project.id} onPick={() => { pick(project.id); close(); }}
-                hint={[project.files.length ? `${project.files.length} file` : 'Nessun file', project.instructions.trim() ? 'istruzioni attive' : ''].filter(Boolean).join(' · ')} />
+                hint={project.files.length ? `${project.files.length} file` : undefined} />
             ))}
           </div>
           <div className="context-menu-foot">

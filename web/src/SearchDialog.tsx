@@ -104,7 +104,7 @@ export function SearchDialog({ onPick, onClose, initialFilter = 'all' }: { onPic
               <time dateTime={new Date(item.updatedAt).toISOString()}>{when(item.updatedAt)}</time>
             </li>
           ))}
-          {!rows.length && <li className="search-empty" role="presentation">{needle ? 'Prova con altre parole: la ricerca tollera errori e varianti.' : 'Le conversazioni appariranno qui.'}</li>}
+          {!rows.length && <li className="search-empty" role="presentation">{needle ? 'Nessun risultato' : 'Nessuna conversazione'}</li>}
         </ul>
       </m.div>
     </m.div>

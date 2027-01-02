@@ -283,7 +283,7 @@ const scenarios = [
     if (!(await page.locator('.welcome h2').count())) await page.locator('button', { hasText: /^Nuova$/ }).first().click();
     await page.waitForSelector('.composer[data-home="true"]'); await page.waitForTimeout(900); await expectClearArrival(page);
   }, expect: ['.welcome h2'] },
-  { name: 'home-desktop', viewport: desktop, expect: ['.welcome h2', '.suggestions .chip'] },
+  { name: 'home-desktop', viewport: desktop, run: async (page) => { if (await page.locator('.suggestions').count()) throw new Error('gli esempi compaiono senza scegliere un tema'); await page.click('.category'); }, expect: ['.welcome h2', '.suggestions .chip'] },
   { name: 'home-short', viewport: { width: 1024, height: 640 }, expect: ['.welcome h2'] },
   { name: 'home-mobile', viewport: mobile, mobile: true, expect: ['.welcome h2'] },
   { name: 'home-landscape', viewport: { width: 844, height: 390 }, reducedMotion: 'reduce', expect: ['.welcome h2'] },
@@ -403,8 +403,8 @@ const scenarios = [
     if (await page.locator('.app[data-sidebar="closed"]').count() !== 1) throw new Error('lo swipe a sinistra non chiude la cronologia');
   }, expect: ['.thread'] },
   { name: 'orbit', viewport: desktop, state: thread, run: async (page) => {
-    // Orbita non cambia mai forma: a elenco aperto e chiuso ogni voce ha icona e nome visibili, nello stesso punto.
-    const read = () => page.$$eval('.orbit-node', (nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); const label = node.querySelector('.orbit-label').getBoundingClientRect(); const icon = node.querySelector('.icon').getBoundingClientRect(); return [node.dataset.id, Math.round(box.left), Math.round(box.top), label.width > 8 && icon.width >= 20]; }));
+    // Orbita non cambia mai forma: a elenco aperto e chiuso ogni voce ha il suo segno e il suo nome per chi ascolta, nello stesso punto.
+    const read = () => page.$$eval('.orbit-node', (nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); const icon = node.querySelector('.icon').getBoundingClientRect(); return [node.dataset.id, Math.round(box.left), Math.round(box.top), Boolean(node.getAttribute('aria-label')) && icon.width >= 20]; }));
     const open = await read();
     if (open.length !== 6 || open.some((node) => !node[3])) throw new Error(`voci di Orbita incomplete: ${JSON.stringify(open)}`);
     await page.click('[aria-label="Nascondi elenco (Ctrl+B)"]'); await page.waitForTimeout(500);
@@ -616,7 +616,7 @@ const scenarios = [
   run: async (page) => {
     await page.locator('.profile-button:visible').first().hover();
     await page.waitForTimeout(250);
-  }, expect: ['.orbit .profile-button .orbit-label'] },
+  }, expect: ['.orbit .profile-button .avatar'] },
   { name: 'icon-tooltips', viewport: desktop, state: thread,
   run: async (page) => {
     // Ogni controllo di sola icona, ovunque, deve avere un nome e quindi un suggerimento.
@@ -988,8 +988,8 @@ for (const [width, height] of resolutions) {
     const sample = async (moment) => { for (const issue of await page.evaluate(clipProbe, WATCHED)) problems.add(`${moment}: ${issue}`); };
     for (const delay of [60, 180, 320, 520, 900, 1600]) { await page.waitForTimeout(delay === 60 ? 60 : 140); await sample(`ingresso ${delay}ms`); }
     for (const issue of await page.evaluate(homeProbe)) problems.add(issue);
-    await page.click('.category.shuffle');
-    for (const delay of [80, 220, 420, 800]) { await page.waitForTimeout(120); await sample(`rimescolo ${delay}ms`); }
+    await page.click('.category');
+    for (const delay of [80, 220, 420, 800]) { await page.waitForTimeout(120); await sample(`esempi ${delay}ms`); }
     if (!mobileDevice) for (const chip of await page.locator('.chip:visible').all()) { await chip.hover(); await page.waitForTimeout(260); await sample('passaggio'); }
     for (const error of errors) problems.add(`errore: ${error}`);
   } catch (error) { problems.add(error.message.split('\n')[0]); }

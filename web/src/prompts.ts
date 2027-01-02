@@ -74,14 +74,6 @@ export const CATEGORIES: Category[] = [
   ] }
 ];
 
-/** Categorie più adatte all'ora: mattina organizzare e informarsi, sera creare e imparare. */
-const MOMENTS: Array<{ until: number; favored: string[] }> = [
-  { until: 5, favored: ['learn', 'imagine'] },
-  { until: 12, favored: ['plan', 'web', 'write'] },
-  { until: 18, favored: ['code', 'analyze', 'write'] },
-  { until: 24, favored: ['imagine', 'learn', 'web'] }
-];
-
 /** Saluto per fascia oraria: la home cambia nel corso della giornata. */
 export function greeting(date = new Date()): string {
   const hour = date.getHours();
@@ -97,14 +89,6 @@ export function sample<T>(items: readonly T[], count: number, random = Math.rand
   const picked: T[] = [];
   while (pool.length && picked.length < count) picked.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
   return picked;
-}
-
-/** Suggerimenti misti: uno per categoria diversa; le prime due sono quelle adatte all'ora, le altre a sorpresa. */
-export function mixedSuggestions(count = 4, random = Math.random, date = new Date()): Array<{ text: string; icon: IconName }> {
-  const favored = (MOMENTS.find((moment) => date.getHours() < moment.until) ?? MOMENTS[MOMENTS.length - 1]).favored;
-  const first = sample(CATEGORIES.filter((category) => favored.includes(category.id)), Math.min(2, count), random);
-  const rest = sample(CATEGORIES.filter((category) => !first.includes(category)), count - first.length, random);
-  return sample([...first, ...rest], count, random).map((category) => ({ text: sample(category.prompts, 1, random)[0], icon: category.icon }));
 }
 
 /** Un prompt che finisce con uno spazio va completato (testo da incollare o tema): va nel composer invece di partire. */

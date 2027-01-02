@@ -843,7 +843,6 @@
   .row-menu-rule { height: 1px; margin: 3px 6px; background: color-mix(in oklab, var(--ice) 8%, transparent); }
   .conversation .rename { flex: 1; min-width: 0; margin: 2px; padding: 7px 8px; border-radius: 8px; font-size: var(--text-m); color: var(--ice); background: color-mix(in oklab, var(--ink) 60%, transparent); border: 1px solid color-mix(in oklab, var(--cyan) 40%, transparent); outline: none; }
   @media (hover: none) { .conversation .row-more { opacity: .7; } }
-  .empty-list { padding: 10px; }
 
   .title-button { max-width: 100%; min-height: 32px; padding: 4px 8px; margin-left: -8px; border-radius: 8px; font: inherit; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title-button:hover:not(:disabled) { background: color-mix(in oklab, var(--ice) 6%, transparent); }
@@ -856,8 +855,6 @@
     border: 1px solid color-mix(in oklab, var(--hairline) 35%, transparent); background: color-mix(in oklab, var(--surface) 55%, transparent); transition: color var(--dur-quick), border-color var(--dur-quick), background var(--dur-quick), box-shadow var(--dur-quick); }
   .category:hover { color: var(--ice); border-color: color-mix(in oklab, var(--cyan) 35%, transparent); }
   .category[data-active='true'] { color: var(--ink); background: var(--cyan); border-color: transparent; box-shadow: 0 0 18px color-mix(in oklab, var(--cyan) 30%, transparent); }
-  .category.shuffle { width: 36px; padding: 0; justify-content: center; }
-  .category.shuffle:active .icon { rotate: 180deg; transition: rotate var(--dur-spring) var(--spring); }
   .suggestions { margin-top: 6px; }
   .chip { display: flex; align-items: flex-start; gap: 10px; }
   .chip span { text-wrap: pretty; }
@@ -1278,7 +1275,7 @@
   /* ── Orbita ──
      Il bordo curvo è una parabola: a quota t (0 in alto, 1 in basso) sporge di 56·t·(1−t) px. Cometa e voci usano la
      stessa formula; --t è registrata, quindi la cometa viaggia lungo la curva vera e non in linea retta. */
-  .orbit { --node: 66px; position: relative; z-index: 2; transition: --t .62s var(--ease-emphasized); display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 8px 0 10px; }
+  .orbit { --node: 56px; position: relative; z-index: 2; transition: --t .62s var(--ease-emphasized); display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 8px 0 10px; }
   .orbit-brand { width: 44px; height: 44px; margin-bottom: 6px; }
   .orbit-brand img { border-radius: 7px; transition: opacity var(--dur-quick), scale var(--dur-spring) var(--spring); }
   .orbit-brand .icon { position: absolute; opacity: 0; scale: .7; transition: opacity var(--dur-quick), scale var(--dur-spring) var(--spring); }
@@ -1286,11 +1283,10 @@
   .orbit-brand:is(:hover, :focus-visible) .icon { opacity: 1; scale: 1; }
   @media (hover: none) { .orbit-brand img { display: none; } .orbit-brand .icon { position: static; opacity: 1; scale: 1; } }
   .orbit-track { position: relative; display: grid; width: 100%; justify-items: center; margin-block: auto; }
-  .orbit-node { --near: 0; --y: 0; translate: calc(28px * var(--y) * (1 - var(--y))) 0; display: grid; justify-items: center; align-content: center; gap: 5px; width: 64px; height: var(--node); padding: 0; border-radius: 18px; color: var(--mist); transition: color var(--dur-quick) var(--ease-standard); }
-  .orbit-icon { position: relative; display: grid; place-items: center; width: 44px; height: 32px; border-radius: 13px; scale: calc(1 + var(--near) * .1);
+  .orbit-node { --near: 0; --y: 0; translate: calc(28px * var(--y) * (1 - var(--y))) 0; display: grid; justify-items: center; align-content: center; width: 64px; height: var(--node); padding: 0; border-radius: 18px; color: var(--mist); transition: color var(--dur-quick) var(--ease-standard); }
+  .orbit-icon { position: relative; display: grid; place-items: center; width: 44px; height: 38px; border-radius: 14px; scale: calc(1 + var(--near) * .1);
     color: color-mix(in oklab, var(--ice) calc(var(--near) * 100%), currentColor); background: color-mix(in oklab, var(--ice) calc(var(--near) * 5%), transparent);
     transition: scale var(--dur-spring) var(--spring), background-color var(--dur-enter) var(--ease-standard), box-shadow var(--dur-swap) var(--ease-standard); }
-  .orbit-label { font-size: var(--text-xs); font-weight: 500; line-height: 1; letter-spacing: .005em; }
   .orbit-node:hover, .orbit-node[aria-current] { color: var(--ice); }
   .orbit-node:hover .orbit-icon { background: color-mix(in oklab, var(--ice) 8%, transparent); }
   .orbit-node:active:not(:disabled) .orbit-icon { scale: .92; transition-duration: .08s; }
@@ -1310,7 +1306,7 @@
   .orbit-comet i { position: absolute; left: -1.5px; bottom: 0; width: 3px; height: 54px; border-radius: 3px; opacity: 0; transform-origin: 50% 100%; background: linear-gradient(to top, var(--cyan), transparent); }
   .orbit .profile { flex: none; margin-top: 8px; }
   /* Schermi bassi: tutto resta visibile, solo più raccolto. */
-  @media (max-height: 520px) { .orbit { --node: 48px; padding-block: 4px 6px; } .orbit-node { gap: 3px; } .orbit-icon { height: 26px; } .orbit-brand { height: 36px; margin-bottom: 0; } .orbit .profile { margin-top: 2px; } }
+  @media (max-height: 520px) { .orbit { --node: 48px; padding-block: 4px 6px; } .orbit-icon { height: 34px; } .orbit-brand { height: 36px; margin-bottom: 0; } .orbit .profile { margin-top: 2px; } }
   @media (max-height: 400px) { .orbit { --node: 44px; } .orbit-brand { height: 32px; } }
 
   /* ── Icone vive ── i gesti sono in icon-gestures.ts, li riproduce icon-motion.ts; qui solo il perno. */
@@ -1499,7 +1495,6 @@
   .settings-row-control .field { width: auto; min-width: 220px; max-width: 100%; min-height: 38px; }
   .settings-segmented button { min-height: 32px; padding: 0 12px; font-size: var(--text-s); }
   .settings-value { font-size: var(--text-m); color: var(--mist); }
-  .settings-lead { margin: 14px 0 4px; font-size: var(--text-m); color: var(--mist); line-height: 1.5; }
   .settings-loading { padding: 14px 0; }
   .settings-subhead { margin: 22px 0 2px; font-size: var(--text-l); font-weight: 600; color: var(--ice); }
   .settings-panel .desktop-panel { overflow: visible; gap: 12px; padding: 12px 0 2px; }
