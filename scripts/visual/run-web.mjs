@@ -97,7 +97,7 @@ const CORE_TOLERANCE = { threshold: 0.12, maxDiffRatio: 0.004, maxDiffPixels: 24
 
 async function openPage(browser, origin, { width, height, theme = 'dark', state, canvas2d = false }) {
   const mobile = width < 600;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: theme, isMobile: mobile, hasTouch: mobile,
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'it-IT', colorScheme: theme, isMobile: mobile, hasTouch: mobile,
     reducedMotion: 'no-preference', locale: 'it-IT', timezoneId: 'Europe/Rome' });
   const page = await context.newPage();
   const errors = [];
@@ -179,7 +179,7 @@ async function runCoreSuite(browsers, origin) {
  * catture a 700 ms di distanza devono essere identiche; il canvas dichiara versione del nucleo e `data-qa="ready"`.
  */
 async function checkQaTime(suite, browser, origin) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'no-preference' });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'it-IT', reducedMotion: 'no-preference' });
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (error) => problems.push(`errore pagina: ${error}`));

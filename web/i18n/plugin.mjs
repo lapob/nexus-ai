@@ -40,6 +40,8 @@ export default function translations() {
   return {
     name: 'nexus-translations',
     enforce: 'pre',
+    // I dizionari si riconoscono dal nome: ogni visitatore ne scarica uno solo.
+    config: () => ({ build: { rolldownOptions: { output: { chunkFileNames: (chunk) => `assets/${chunk.facadeModuleId?.startsWith(`\0${ONE}`) ? 'lang-' : ''}[name]-[hash].js` } } } }),
     resolveId: (id) => (id === LIST || id.startsWith(ONE) ? `\0${id}` : null),
     load(id) {
       if (id === `\0${LIST}`) return `export const dictionaries={${languages().map((code) => `${JSON.stringify(code)}:()=>import('${ONE}${code}')`).join(',')}};`;

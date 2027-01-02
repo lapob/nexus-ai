@@ -115,7 +115,7 @@ async function measure(name, { viewport = { width: 1440, height: 900 }, state = 
   if (only && !name.includes(only)) return;
   if (slowdown) viewport = { width: 390, height: 844 };
   if (office) viewport = { width: 1920, height: 1080 };
-  const context = await browser.newContext({ viewport, deviceScaleFactor: slowdown ? 2 : 1, hasTouch: slowdown > 0 });
+  const context = await browser.newContext({ viewport, locale: 'it-IT', deviceScaleFactor: slowdown ? 2 : 1, hasTouch: slowdown > 0 });
   await context.addInitScript(installRecorder);
   if (state) await context.addInitScript((value) => localStorage.setItem('nxs.next.state.v1', value), JSON.stringify(state));
   const page = await context.newPage();

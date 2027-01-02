@@ -872,7 +872,7 @@ const part = process.env.NEXUS_UI_PART || '';
 const [share, shares] = part.split('/').map(Number);
 const chosen = only.length ? scenarios.filter((item) => only.includes(item.name)) : part === 'matrix' ? [] : shares ? scenarios.filter((_, index) => index % shares === share - 1) : scenarios;
 for (const scenario of chosen) {
-  const context = await browser.newContext({ viewport: scenario.viewport, deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: scenario.reducedMotion || 'no-preference',
+  const context = await browser.newContext({ viewport: scenario.viewport, deviceScaleFactor: 1, locale: process.env.NEXUS_UI_LANG || 'it-IT', colorScheme: 'dark', reducedMotion: scenario.reducedMotion || 'no-preference',
     isMobile: Boolean(scenario.mobile), hasTouch: Boolean(scenario.mobile) });
   const page = await context.newPage();
   page.setDefaultTimeout(12_000);
@@ -978,7 +978,7 @@ let matrixFailures = 0;
 const resolutions = only.length || shares ? [] : RESOLUTIONS;
 for (const [width, height] of resolutions) {
   const mobileDevice = width < 600;
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: 'dark', isMobile: mobileDevice, hasTouch: mobileDevice });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: process.env.NEXUS_UI_LANG || 'it-IT', colorScheme: 'dark', isMobile: mobileDevice, hasTouch: mobileDevice });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
