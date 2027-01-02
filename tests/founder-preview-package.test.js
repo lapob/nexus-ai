@@ -38,9 +38,9 @@ function fixture() {
 test('il pacchetto amici contiene soltanto il client desktop pubblico e istruzioni verificabili', () => {
   const { root } = fixture();
   const result = prepareFounderPreview({ projectRoot: root, manifestPath: 'release/release-manifest.json', outputDirectory: 'share' });
-  assert.deepEqual(result.files, ['CHECKSUMS.sha256', 'LEGGIMI.txt', 'NexusNXS-Setup.exe', 'release-manifest.preview.json']);
-  assert.match(fs.readFileSync(path.join(root, 'share', 'LEGGIMI.txt'), 'utf8'), /non disattivare antivirus/i);
-  assert.doesNotMatch(fs.readFileSync(path.join(root, 'share', 'LEGGIMI.txt'), 'utf8'), /NexusNXS Control/i);
+  assert.deepEqual(result.files, ['CHECKSUMS.sha256', 'NexusNXS-Setup.exe', 'README.txt', 'release-manifest.preview.json']);
+  assert.match(fs.readFileSync(path.join(root, 'share', 'README.txt'), 'utf8'), /do not turn off your antivirus/i);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'share', 'README.txt'), 'utf8'), /NexusNXS Control/i);
   fs.rmSync(root, { recursive: true, force: true });
 });
 

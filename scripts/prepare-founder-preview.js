@@ -47,42 +47,14 @@ function selectedPublicArtifacts(manifest) {
 function testerGuide({ manifest, artifacts }) {
   const installer = artifacts.find((artifact) => artifact.kind === 'installer');
   return [
-    'NexusNXS - Founder Preview su invito',
-    '=====================================',
+    `NexusNXS ${manifest.version} (preview) for Windows 11`,
     '',
-    `Versione desktop: ${manifest.version}`,
-    'Servizio AI: https://ai.nexusnxs.com',
+    `1. In PowerShell: Get-FileHash .\\${installer.name} -Algorithm SHA256`,
+    `2. The result must be: ${installer.sha256}`,
+    '3. Open the installer. Windows may show a notice, because this preview is not signed with a commercial certificate.',
     '',
-    'Questa e una Preview gratuita per un gruppo ristretto, non una release Stable.',
-    'Build sperimentale per revisione tecnica: i gate Beta e inviti reali restano distinti e devono essere superati prima di distribuirla come prodotto.',
-    'Le nuove funzioni richiedono prove fisiche e vocali; una build o un test automatico non dimostra eco, naturalezza o compatibilita di ogni dispositivo.',
-    'Gli aggiornamenti sono manuali. Non disattivare antivirus, firewall o protezioni del dispositivo.',
-    '',
-    'WINDOWS 11 x64',
-    `1. Verifica il checksum di ${installer.name} con PowerShell:`,
-    `   Get-FileHash .\\${installer.name} -Algorithm SHA256`,
-    `2. Il risultato deve essere: ${installer.sha256}`,
-    '3. Avvia l installer. Windows puo mostrare un avviso editore perche questa Preview non e ancora firmata commercialmente.',
-    '4. Non procedere se il checksum non coincide o il file proviene da un canale diverso da quello concordato.',
-    '',
-    'PROVA CONSIGLIATA',
-    '- una domanda breve nella lingua del dispositivo;',
-    '- una richiesta complessa che richieda spiegazione o codice;',
-    '- stop e rigenerazione della risposta;',
-    '- voce, se microfono e lingua sono supportati;',
-    '- stato offline disattivando temporaneamente la rete, poi riconnessione.',
-    '- facoltativo: usa le icone mi piace/non mi piace; il voto non autorizza training o invio della conversazione.',
-    '',
-    'SEGNALAZIONE',
-    'Indica piattaforma, versione, ora approssimativa, passaggi, risultato atteso e risultato ottenuto.',
-    'Allega solo schermate ritagliate. Non inviare password, token, indirizzi IP, documenti personali o contenuti riservati.',
-    'Il contributo al miglioramento e facoltativo e richiede consenso esplicito nell applicazione.',
-    '',
-    'LIMITI NOTI DELLA PREVIEW',
-    '- nessuna firma commerciale Windows;',
-    '- aggiornamento manuale;',
-    '- disponibilita dipendente dal servizio NexusNXS online;',
-    '- nessuna garanzia Stable o supporto di emergenza.',
+    'If the code is different, do not open the file. Do not turn off your antivirus or any protection.',
+    'The app updates itself. Site: https://nexusnxs.com',
     ''
   ].join('\n');
 }
@@ -116,7 +88,7 @@ function prepareFounderPreview({ projectRoot, manifestPath, outputDirectory }) {
   };
   fs.writeFileSync(path.join(destination, 'release-manifest.preview.json'), `${JSON.stringify(publicManifest, null, 2)}\n`, 'utf8');
   fs.writeFileSync(path.join(destination, 'CHECKSUMS.sha256'), `${artifacts.map((artifact) => `${artifact.sha256}  ${artifact.name}`).join('\n')}\n`, 'utf8');
-  fs.writeFileSync(path.join(destination, 'LEGGIMI.txt'), testerGuide({ manifest, artifacts }), 'utf8');
+  fs.writeFileSync(path.join(destination, 'README.txt'), testerGuide({ manifest, artifacts }), 'utf8');
 
   return { destination, files: fs.readdirSync(destination).sort(), artifacts };
 }

@@ -90,7 +90,7 @@ if (release && !release.draft) {
   process.stdout.write(`Release ${tag} gia pubblicata: hash e dimensioni identici, nessun asset modificato.\n`);
   // I file non cambiano mai; le note sì, se nel frattempo sono state corrette.
   if (!String(release.body || '').includes(previewNotes)) {
-    await request(`${apiRoot}/releases/${release.id}`, token, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: String(release.body || '').split('### ')[0] + previewNotes }) });
+    await request(`${apiRoot}/releases/${release.id}`, token, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: `${previewNotes}\n\nBuilt from \`${sourceCommit.slice(0, 12)}\`. License: AGPL-3.0.` }) });
     process.stdout.write('Note della release aggiornate.\n');
   }
   process.exit(0);
@@ -99,7 +99,7 @@ if (!release) {
   release = await request(`${apiRoot}/releases`, token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tag_name: tag, target_commitish: sourceCommit, name: `NexusNXS Founder Preview ${packageJson.version}`, prerelease: true, draft: true })
+    body: JSON.stringify({ tag_name: tag, target_commitish: sourceCommit, name: `NexusNXS ${packageJson.version} (preview)`, prerelease: true, draft: true })
   });
 }
 const replaceNames = new Set(prepared.map((asset) => asset.name));
@@ -135,27 +135,16 @@ for (const asset of prepared) {
 }
 
 const releaseBody = [
-  '## NexusNXS Founder Preview',
-  '',
-  'Build sperimentali per revisione tecnica. I client usano i servizi NexusNXS e non distribuiscono modelli o documenti privati. Non e una Beta approvata per inviti commerciali o una Stable.',
-  '',
-  `- Windows 11 x64: NexusNXS ${packageJson.version} Preview (non firmata Authenticode)`,
-  `- Revisione sorgente: \`${sourceCommit.slice(0, 12)}\``,
-  '- Impronte complete: `CHECKSUMS.sha256`',
-  '- Manifest pubblico: `release-manifest.preview.json`',
-  '',
-  'Verifica le impronte nel file CHECKSUMS.sha256 allegato a questa stessa release prima dell’installazione.',
-  '',
   previewNotes,
   '',
-  `_Asset aggiornati il ${new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeZone: 'Europe/Rome' }).format(new Date())}._`,
+  `Built from \`${sourceCommit.slice(0, 12)}\`. License: AGPL-3.0.`,
 ].join('\n');
 
 await request(`${apiRoot}/releases/${release.id}`, token, {
   method: 'PATCH',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    name: `NexusNXS Founder Preview ${packageJson.version}`,
+    name: `NexusNXS ${packageJson.version} (preview)`,
     body: releaseBody,
     prerelease: true,
     draft: false,
