@@ -826,10 +826,10 @@ const scenarios = [
     await page.waitForSelector('.answer-text'); await page.waitForTimeout(900);
     // Durante la generazione l'utente risale di poco: non deve essere riportato giù al token successivo.
     // Il ragionamento si richiude e la pagina si accorcia: crescendo la risposta, il punto letto resta quello.
-    const reading = await page.$eval('.scroll', (element) => element.scrollTop) - 60;
+    await page.$eval('.scroll', (element) => element.addEventListener('wheel', () => { window.__reading = element.scrollTop - 60; }, { once: true, passive: true }));
     await page.hover('.scroll'); await page.mouse.wheel(0, -60);
     await page.waitForFunction(() => { const element = document.querySelector('.scroll'); return element.scrollHeight - element.scrollTop - element.clientHeight >= 40 && document.querySelector('.trail-body').dataset.open === 'false'; }, null, { timeout: 8_000 }).catch(() => { throw new Error('scorrimento verso l\'alto annullato durante la risposta'); });
-    if (await page.$eval('.scroll', (element) => element.scrollTop) > reading + 2) throw new Error('la pagina ha spostato chi stava rileggendo');
+    if (await page.$eval('.scroll', (element) => element.scrollTop - window.__reading) > 2) throw new Error('la pagina ha spostato chi stava rileggendo');
     if (await page.$eval('.trail-body', (element) => element.dataset.open) !== 'false') throw new Error('il ragionamento resta aperto mentre la risposta viene scritta');
     await page.waitForFunction(() => document.querySelectorAll('.message.user').length === 10 && !document.querySelector('.waiting') && !document.querySelector('.composer[data-generating="true"]'), null, { timeout: 25_000 });
   }, expect: ['.thread .message.user'] },
