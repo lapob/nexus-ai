@@ -5,7 +5,7 @@
  * Con Alt+Maiusc+Spazio la stessa barra si apre sul testo selezionato in quel programma, con le azioni pronte.
  */
 const path = require('node:path');
-const { BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const { captureDisplay } = require('./screen-capture');
 const { CARD_PAD, CARD_SHADOW } = require('./corner-card');
 
@@ -70,6 +70,24 @@ window.nexusQuickBar.onShow((state)=>{const bar=form;setScreen(false);setPick(st
 input.focus();
 </script></body></html>`;
 
+/** Fuori dall'italiano la barra parla inglese e traduce verso la lingua del PC. */
+const ENGLISH = [
+  ['lang="it"', 'lang="en"'], ['Cosa faccio con questo testo?', 'What should I do with this text?'], ['Chiedi qualcosa su ciò che vedi…', 'Ask about what you see…'],
+  ['Chiedi a NexusNXS', 'Ask NexusNXS'], ['Allega una cattura dello schermo', 'Attach a picture of the screen'], ['Schermo allegato', 'Screen attached'], ['Schermo', 'Screen'], ['Invia', 'Send'],
+  ['Azioni sul testo selezionato', 'Actions on the selected text'], ["toLocaleString('it-IT')+' caratteri'", "toLocaleString()+' characters'"],
+  ['Nessun testo selezionato, o questo programma non lo rende leggibile.', 'No text selected, or this program does not make it readable.'],
+  ['Riassumi questo testo in pochi punti chiari.', 'Summarize this text in a few clear points.'], ['Riassumi', 'Summarize'],
+  ['Correggi e migliora questo testo mantenendo lingua, tono e significato. Dammi prima il testo pronto da incollare.', 'Correct and improve this text, keeping its language, tone and meaning. Give me the text ready to paste first.'], ['Correggi', 'Correct'],
+  ['Spiega questo testo in modo semplice.', 'Explain this text in simple words.'], ['Spiega', 'Explain']
+];
+function localizeBar(document, locale) {
+  if (/^it\b/i.test(locale)) return document;
+  const own = new Intl.DisplayNames(['en'], { type: 'language' }).of(locale.split('-')[0]) || 'English';
+  const ask = /^en\b/i.test(locale) ? 'Translate this text into English.' : `Translate this text into ${own}; if it is already in ${own}, translate it into English.`;
+  const translated = document.replace('Traduci questo testo in italiano; se è già in italiano, traducilo in inglese.', () => ask).replace('>Traduci<', '>Translate<');
+  return ENGLISH.reduce((text, [italian, english]) => text.replaceAll(italian, () => english), translated);
+}
+
 // #endregion
 
 // #region 02 — Finestra
@@ -110,7 +128,7 @@ function createQuickBar({ onSubmit, logger, readSelection = null }) {
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.on('blur', hide);
     window.on('closed', () => { window = null; });
-    window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(DOCUMENT)}`);
+    window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(localizeBar(DOCUMENT, app.getLocale?.() || 'en'))}`);
     return window;
   };
   const fromBar = (event) => window && !window.isDestroyed() && event.sender === window.webContents;
@@ -164,6 +182,6 @@ function createQuickBar({ onSubmit, logger, readSelection = null }) {
   };
 }
 
-module.exports = { createQuickBar };
+module.exports = { createQuickBar, localizeBar, DOCUMENT };
 
 // #endregion

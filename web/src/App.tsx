@@ -129,8 +129,8 @@ function Confirmations() {
     if (!desktopBridge?.onConfirmRequest) return;
     return desktopBridge.onConfirmRequest((request: { id: string; title: string; message: string; detail: string; confirmLabel: string; cancelLabel: string; tone: 'default' | 'danger' | 'warning' }) => {
       void desktopBridge?.answerConfirm(request.id, 'shown');
-      void confirmDialog({ title: request.title || request.message, message: request.title ? request.message : undefined, detail: request.detail || undefined,
-        confirmLabel: request.confirmLabel || undefined, cancelLabel: request.cancelLabel || undefined, tone: request.tone })
+      void confirmDialog({ title: say(request.title || request.message), message: request.title ? say(request.message) : undefined, detail: say(request.detail) || undefined,
+        confirmLabel: say(request.confirmLabel) || undefined, cancelLabel: say(request.cancelLabel) || undefined, tone: request.tone })
         .then((approved) => desktopBridge?.answerConfirm(request.id, approved));
     }) as () => void;
   }, []);
@@ -150,7 +150,7 @@ function rename(id: string, title: string) {
  */
 const CODE_PREFACE = 'Spazio Codice di NexusNXS. Lavora come un ingegnere del software senior. Per compiti ampi apri con un piano di 2-4 punti. '
   + 'Scrivi codice completo e funzionante in blocchi con il linguaggio indicato e il nome del file quando serve; spiega in poche righe le scelte, '
-  + 'segnala rischi, casi limite e come verificarlo (test o comandi). Non inventare API o pacchetti: se non sei sicuro, dillo. Rispondi in italiano.';
+  + 'segnala rischi, casi limite e come verificarlo (test o comandi). Non inventare API o pacchetti: se non sei sicuro, dillo. Rispondi nella lingua di chi scrive.';
 
 /** Contesto della conversazione per i trasporti (Codice e progetto): si costruisce al budget di ciascun canale. */
 function projectRef(conversationId: string) {

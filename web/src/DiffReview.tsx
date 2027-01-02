@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ActionReview, ApprovalOutcome, HunkSelection, ReviewFile, WriteCheck } from './api';
 import { Icon } from './Icon';
+import { say } from './locale';
 import { highlightLine, langOf, type LineState, type Segment } from './highlight';
 
 const RISK_LABEL: Record<ActionReview['risk'], string> = { low: 'Rischio basso', medium: 'Rischio medio', high: 'Rischio alto', critical: 'Rischio critico' };
@@ -22,7 +23,7 @@ function headline(review: ActionReview) {
     const created = review.files.every((file) => file.status === 'created');
     return `${created ? 'Crea' : 'Modifica'} ${plural(review.files.length, 'file', 'file')}`;
   }
-  return review.label;
+  return say(review.label);
 }
 
 /** Secondi rimasti prima che la richiesta scada (aggiornati ogni secondo solo mentre è aperta). */

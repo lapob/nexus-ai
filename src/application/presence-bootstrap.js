@@ -570,7 +570,7 @@ async function bootstrapPresence({ env = process.env } = {}) {
     logger,
     readSelection: () => readSelectedText(),
     onSubmit: async (text, { image = null, selection = null } = {}) => {
-      const prompt = selection ? composeSelectionPrompt(text, selection.text, selection) : text;
+      const prompt = selection ? composeSelectionPrompt(text, selection.text, { ...selection, italian: /^it\b/i.test(app.getLocale?.() || '') }) : text;
       if (!writeQuickPrompt(sharedDataRoot, prompt, { image })) return;
       await activateFullUi();
     }
