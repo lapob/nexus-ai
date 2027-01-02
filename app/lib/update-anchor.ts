@@ -1,4 +1,4 @@
-export type SiteUpdate = { date: string; label: string; title: string; text: string; tag: "Nuovo" | "Migliorato" | "Sicurezza" };
+export type SiteUpdate = { date: string; title: string; text: string; tag: "Nuovo" | "Migliorato" | "Sicurezza" };
 
 const slug = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /** Ancora stabile di una novità: stessa nella pagina /novita, nel feed e nella ricerca rapida. */

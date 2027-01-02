@@ -28,6 +28,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:41793",
     viewport: { width: 1280, height: 800 },
     colorScheme: "dark",
+    locale: "it-IT",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",

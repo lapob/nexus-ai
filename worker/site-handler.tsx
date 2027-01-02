@@ -1,4 +1,4 @@
-import { renderToReadableStream } from "react-dom/server.edge";
+import { renderToString } from "react-dom/server.edge";
 import { viewOf } from "../app/pages";
 import { SiteDocument, needsStatus } from "../app/site-document";
 import { checkNexusNxsAi } from "../app/lib/service-status";
@@ -8,10 +8,29 @@ import manifest from "../app/manifest";
 import robots from "../app/robots";
 import sitemap from "../app/sitemap";
 import { UPDATES_FEED_PATH, updatesFeed } from "../app/lib/updates-feed";
+import { setLanguage } from "../i18n/locale";
+import { pickLanguage } from "../i18n/pick";
 import type { SiteDocumentData } from "../app/lib/site-metadata";
 
 interface AssetEnv { ASSETS: { fetch(request: Request): Promise<Response> } }
 const methodNotAllowed = () => new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+
+const dictionaries = new Map<string, Readonly<Record<string, string>>>();
+
+/** Il dizionario di una lingua, letto una volta sola; se manca, la pagina resta nella lingua originale. */
+async function dictionaryOf(path: string | undefined, url: URL, env: AssetEnv) {
+  if (!path) return null;
+  const known = dictionaries.get(path);
+  if (known) return known;
+  const answer = await env.ASSETS.fetch(new Request(new URL(path, url)));
+  if (!answer.ok) return null;
+  const words = await answer.json() as Readonly<Record<string, string>>;
+  dictionaries.set(path, words);
+  return words;
+}
+
+/** Per i motori di ricerca: la stessa pagina in ogni lingua. */
+const otherLanguages = (url: string) => ["it", ...Object.keys(__NEXUS_SITE_ASSETS__.languages), "x-default"].map((code) => `<xhtml:link rel="alternate" hreflang="${code}" href="${code === "it" ? url : `${url}?lang=${code === "x-default" ? "en" : code}`}"/>`).join("");
 
 async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
   const url = new URL(request.url);
@@ -30,7 +49,7 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
     return new Response(`User-agent: ${value.rules.userAgent}\nAllow: ${value.rules.allow}\n${value.rules.disallow.map((entry) => `Disallow: ${entry}`).join("\n")}\nSitemap: ${value.sitemap}\nHost: ${value.host}\n`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
   if (path === "/sitemap.xml") {
-    return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemap().map((entry) => `<url><loc>${entry.url}</loc><changefreq>${entry.changeFrequency}</changefreq><priority>${entry.priority}</priority></url>`).join("")}</urlset>`, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
+    return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${sitemap().map((entry) => `<url><loc>${entry.url}</loc>${otherLanguages(entry.url)}<changefreq>${entry.changeFrequency}</changefreq><priority>${entry.priority}</priority></url>`).join("")}</urlset>`, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
   }
   if (path === UPDATES_FEED_PATH) {
     // I browser mostrano application/atom+xml come testo grezzo: a loro serve XML generico, che applica feed.css.
@@ -46,29 +65,30 @@ async function dispatch(request: Request, env: AssetEnv): Promise<Response> {
     if (asset.status !== 404) return asset;
     if (path.startsWith("/api/") || /\.[^/]+$/.test(path)) return new Response("Not found", { status: 404 });
   }
-  const data: SiteDocumentData = { pathname: path, nonce: request.headers.get("x-nexusnxs-csp-nonce") ?? undefined, assets: { script: __NEXUS_SITE_ASSETS__.script, styles: __NEXUS_SITE_ASSETS__.styles, modules: __NEXUS_SITE_ASSETS__.pages[path] ?? __NEXUS_SITE_ASSETS__.common } };
+  const languages = __NEXUS_SITE_ASSETS__.languages;
+  const asked = url.searchParams.get("lang");
+  const wanted = asked === "it" || (asked && Object.hasOwn(languages, asked)) ? asked : pickLanguage(request.headers.get("accept-language"), Object.keys(languages));
+  const dictionary = Object.hasOwn(languages, wanted) ? languages[wanted] : undefined;
+  const words = await dictionaryOf(dictionary, url, env);
+  const lang = words ? wanted : "it";
+  const data: SiteDocumentData = { pathname: path, lang, dictionary: words ? dictionary : undefined, nonce: request.headers.get("x-nexusnxs-csp-nonce") ?? undefined, assets: { script: __NEXUS_SITE_ASSETS__.script, styles: __NEXUS_SITE_ASSETS__.styles, modules: __NEXUS_SITE_ASSETS__.pages[path] ?? __NEXUS_SITE_ASSETS__.common } };
   if (needsStatus(path)) {
     const snapshot = await checkNexusNxsAi();
-    data.status = { online: snapshot.online, checkedAt: snapshot.checkedAt.toISOString(), checkedAtLabel: snapshot.checkedAt.toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "medium", timeStyle: "medium" }) };
+    data.status = { online: snapshot.online, checkedAt: snapshot.checkedAt.toISOString(), checkedAtLabel: snapshot.checkedAt.toLocaleString(lang, { timeZone: (request as { cf?: { timezone?: string } }).cf?.timezone ?? "Europe/Rome", dateStyle: "medium", timeStyle: "medium" }) };
   }
   let failed = false;
-  const render = async () => {
-    const stream = await renderToReadableStream(<SiteDocument data={data} view={view} />, { nonce: data.nonce, onError() { failed = true; } });
-    await stream.allReady;
-    return stream;
-  };
-  let stream: ReadableStream;
-  try {
-    stream = await render();
-    if (failed) throw new Error("SSR failed");
-  } catch {
+  // Tutto d'un fiato: due visite in lingue diverse non si mescolano mai.
+  const render = () => { setLanguage(lang, words); return `<!DOCTYPE html>${renderToString(<SiteDocument data={data} view={view} />)}`; };
+  let page: string;
+  try { page = render(); }
+  catch {
     failed = true;
     data.failed = true;
-    try { stream = await render(); }
-    catch { data.globalFailed = true; stream = await render(); }
+    try { page = render(); }
+    catch { data.globalFailed = true; page = render(); }
   }
   const code = failed ? 500 : view ? 200 : 404;
-  return new Response(stream, { status: code, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...(code !== 200 ? { "X-Robots-Tag": "noindex" } : {}) } });
+  return new Response(page, { status: code, headers: { "Content-Type": "text/html; charset=utf-8", "Content-Language": lang, Vary: "Accept-Language", "Cache-Control": "no-store", ...(code !== 200 ? { "X-Robots-Tag": "noindex" } : {}) } });
 }
 
 export default {

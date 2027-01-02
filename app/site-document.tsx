@@ -26,7 +26,8 @@ export function SiteDocument({ data, view }: { data: SiteDocumentData; view?: Si
     : view?.metadata ?? { ...notFound, robots: { index: false, follow: true } };
   const title = page.title ?? base.title;
   const description = page.description ?? base.description;
-  const canonical = new URL(page.alternates?.canonical ?? base.alternates.canonical, base.metadataBase).href;
+  const address = new URL(page.alternates?.canonical ?? base.alternates.canonical, base.metadataBase).href;
+  const canonical = data.lang === "it" ? address : `${address}?lang=${data.lang}`;
   const og = { ...base.openGraph, ...page.openGraph };
   const twitter = { ...base.twitter, ...page.twitter };
   const Page = view?.Page ?? NotFound;
@@ -48,6 +49,7 @@ export function SiteDocument({ data, view }: { data: SiteDocumentData; view?: Si
     <meta name="twitter:card" content={twitter.card} /><meta name="twitter:title" content={twitter.title} /><meta name="twitter:description" content={twitter.description} />
     {twitter.images.map((src) => <meta key={src} name="twitter:image" content={src} />)}
     {data.assets.styles.map((href) => <link key={href} rel="stylesheet" href={href} />)}
+    {data.dictionary && <link rel="preload" as="fetch" href={data.dictionary} crossOrigin="anonymous" />}
     {data.assets.modules.map((href) => <link key={href} rel="modulepreload" href={href} />)}
   </>;
   const tail = <>

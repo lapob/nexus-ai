@@ -78,7 +78,7 @@ svg.lucide{shape-rendering:geometricPrecision}svg.lucide>*{vector-effect:non-sca
 /* Tutte le sezioni partono dalla stessa colonna: senza cornice, il vecchio margine interno le sfalsava. */
 .narrative-page :is(.presence-system,.one-nexus),.inner-page>:is(.report-band){width:min(calc(100% - 2*var(--page-pad)),var(--content-max));margin-inline:auto;padding-inline:0}
 .inner-page :is(.feature-grid,.control-grid)>article{padding-inline:0}.inner-page :is(.feature-grid,.control-grid){column-gap:clamp(24px,3vw,48px);background:none}
-.inner-page>:is(.verify-guide,.release-notes){padding-inline:0;border:0;border-radius:0}
+.inner-page>.verify-guide{padding-inline:0;border:0;border-radius:0}
 .inner-page .service-list>div{padding-inline:0}
 /* Piè di pagina sul telefono: due colonne invece di dodici righe in fila. */
 @media(max-width:560px){.premium-footer .footer-links{grid-template-columns:1fr 1fr}}

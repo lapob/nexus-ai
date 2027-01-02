@@ -1,31 +1,30 @@
 import type { Metadata } from "../lib/site-metadata";
 import release from "../data/public-release.json";
-import { BadgeCheck, CalendarDays, Copy, Download, FileCheck2, HardDrive, Laptop, ShieldAlert } from "lucide-react";
+import { Copy, Download, FileCheck2, HardDrive, Laptop } from "lucide-react";
 import Image from "../components/SiteImage";
 import { SiteFooter } from "../components/SiteChrome";
+import { day, language } from "../../i18n/locale";
 
 export const metadata: Metadata = {
-  title: "Download NexusNXS — Release e verifiche",
-  description: "Stato delle release NexusNXS per PC, requisiti, firma e procedura di verifica.",
+  title: "Download — NexusNXS",
+  description: "Scarica NexusNXS per Windows.",
   alternates: { canonical: "/downloads" },
-  openGraph: { title: "Download NexusNXS", description: "Release NexusNXS e controlli di integrità.", images: [] },
-  twitter: { title: "Download NexusNXS", description: "Release NexusNXS e controlli di integrità.", images: [] },
+  openGraph: { title: "Download NexusNXS", description: "Scarica NexusNXS per Windows.", images: [] },
+  twitter: { title: "Download NexusNXS", description: "Scarica NexusNXS per Windows.", images: [] },
 };
 
-const releaseDate = new Date(release.date + "T12:00:00Z").toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const sizeLabel = (bytes: number) => `${(bytes / 1048576).toLocaleString("it-IT", { maximumFractionDigits: 2 })} MiB · ${bytes.toLocaleString("it-IT")} byte`;
+const sizeLabel = (bytes: number) => `${(bytes / 1048576).toLocaleString(language(), { maximumFractionDigits: 0 })} MB`;
+const releasedOn = release.date;
 const releases = [
   {
     Icon: Laptop,
     name: "NexusNXS per PC",
     version: release.windows.version,
     platform: "Windows 11 · x64",
-    size: sizeLabel(release.windows.bytes),
-    date: releaseDate,
-    state: "Preview non firmata",
+    bytes: release.windows.bytes,
     text: "L’assistente sul tuo PC, con la voce e i tuoi file.",
-    requirements: "Windows 11 x64, connessione Internet, 4 GB di spazio libero consigliati.",
-    warning: "Authenticode non presente. Microsoft Defender SmartScreen può mostrare ‘Autore sconosciuto’: verifica SHA-256 e non disattivare le protezioni.",
+    requirements: "Windows 11 a 64 bit, connessione Internet, 4 GB di spazio libero consigliati.",
+    warning: "Windows può mostrare un avviso: l’app non ha ancora una firma commerciale.",
     action: "Scarica per Windows",
     sha256: release.windows.sha256,
     url: release.windows.url,
@@ -37,9 +36,8 @@ export default function Downloads() {
     <section className="download-hero">
       <div className="download-brand"><Image src="/nexus-mark.webp?v=5" alt="Logo NexusNXS" width={92} height={92} priority unoptimized /><span>NexusNXS</span></div>
       <p className="eyebrow"><Download size={14} /> Centro download</p>
-      <h1>Software autentico.<br /><em>Origine verificabile.</em></h1>
+      <h1>NexusNXS<br /><em>sul tuo PC.</em></h1>
       <p>Una versione di anteprima, gratuita. Si aggiorna da sola.</p>
-      <div className="release-policy"><ShieldAlert size={18} /><span><strong>Preview non firmate</strong> — verifica sempre l’impronta SHA-256 prima dell’installazione. Le firme di produzione arriveranno in una release successiva.</span></div>
     </section>
     <section className="release-list" aria-label="Release NexusNXS">
       {releases.map(({ Icon, ...release }) => <article key={release.name}>
@@ -47,9 +45,8 @@ export default function Downloads() {
         <div className="release-title"><span>{release.platform}</span><h2>{release.name}</h2><p>{release.text}</p></div>
         <dl>
           <div><dt>Versione</dt><dd>{release.version}</dd></div>
-          <div><dt>Dimensione</dt><dd>{release.size}</dd></div>
-          <div><dt>Stato</dt><dd className="release-state">{release.state}</dd></div>
-          <div><dt>Build</dt><dd>{release.date}</dd></div>
+          <div><dt>Dimensione</dt><dd>{sizeLabel(release.bytes)}</dd></div>
+          <div><dt>Uscita</dt><dd>{day(releasedOn, { day: "numeric", month: "long", year: "numeric" })}</dd></div>
         </dl>
         <p className="release-requirements"><HardDrive size={16} /> {release.requirements}</p>
         <p className="release-hash"><span>SHA-256</span><code>{release.sha256}</code></p>
@@ -60,12 +57,11 @@ export default function Downloads() {
       </article>)}
     </section>
     <section className="verify-guide">
-      <div><FileCheck2 /><h2>Come verificare una release</h2></div>
-      <ol><li><span>01</span>Avvia il download da <strong>nexusnxs.com</strong>; il file è ospitato nella release GitHub ufficiale.</li><li><span>02</span>Leggi lo stato della firma e gli avvisi della piattaforma.</li><li><span>03</span>Confronta l’impronta SHA-256 completa prima di eseguire il file.</li></ol>
+      <div><FileCheck2 /><h2>È quella vera?</h2></div>
+      <p>Scarica sempre da qui. Per controllare il file, in PowerShell:</p>
       <div className="hash-preview"><Copy size={16} /><code>{`Get-FileHash .\\NexusNXS-${release.windows.version}-Setup.exe -Algorithm SHA256`}</code></div>
-      <p><BadgeCheck /> Versioni, avvisi e impronte sono pubblicati insieme ai file.</p>
+      <p>Il risultato deve essere uguale all’impronta SHA-256 qui sopra.</p>
     </section>
-    <section className="release-notes"><div><CalendarDays /><p className="section-label">Cronologia release</p><h2>Versioni documentate,<br /><em>senza sorprese.</em></h2></div><p>La prima Preview pubblica rende disponibili il client PC con impronte verificabili. Firma di produzione, aggiornamenti automatici e distribuzione tramite store restano passaggi successivi esplicitamente separati.</p></section>
     <SiteFooter ctaHref="/#apps" ctaLabel="Scopri l’app per PC" />
   </main>;
 }

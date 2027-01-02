@@ -1,15 +1,15 @@
-# Il sito di NexusNXS
+# The NexusNXS website
 
-Il codice di [nexusnxs.com](https://nexusnxs.com).
+The code of [nexusnxs.com](https://nexusnxs.com).
 
-```powershell
+```sh
 npm ci
 npm run dev
 npm run test
 npm run lint
 ```
 
-I testi e le novità stanno in `app/data`, le foto dell'app in `public/products`: sono scatti veri, rifatti a ogni versione.
-Il nucleo animato è lo stesso dell'app.
+Texts are written in Italian in the pages and translated from [`i18n/lang`](i18n/lang): corrections are welcome. The app
+photos in `public/products` are real ones, taken again for every version. The animated core is the same as in the app.
 
-Hai trovato un problema? Aprine la segnalazione su [GitHub](https://github.com/lapob/nexus-ai/issues).
+Found a problem? Open an issue on [GitHub](https://github.com/lapob/nexus-ai/issues).

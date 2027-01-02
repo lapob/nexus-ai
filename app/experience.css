@@ -126,7 +126,6 @@
 .download-hero h1 { max-width: 14ch; margin-inline: auto; }
 .download-brand { justify-content: center; }
 .download-hero .eyebrow { justify-content: center; }
-.download-hero .release-policy { text-align: left; }
 
 .release-list {
   gap: 20px;
@@ -200,7 +199,6 @@
   }
 
   .download-brand { flex-direction: column; gap: 10px; }
-  .download-hero .release-policy { width: 100%; }
   .release-list { width: calc(100% - 2 * var(--page-pad)); }
   .release-list article {
     gap: 20px 16px;

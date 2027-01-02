@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { liveStatus } from "../lib/live-status";
+import { t } from "../../i18n/locale";
 
 const LABEL = { checking: "NexusNXS AI", online: "NexusNXS AI è online", offline: "NexusNXS AI non disponibile" } as const;
 
@@ -16,5 +17,5 @@ export function HomeStatus() {
     document.addEventListener("visibilitychange", check);
     return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", check); };
   }, []);
-  return <a className="home-status" href="/status" data-state={state} aria-label={`Stato: ${LABEL[state]}`}><i aria-hidden="true" />Stato</a>;
+  return <a className="home-status" href="/status" data-state={state} aria-label={t("Stato: {0}", t(LABEL[state]))}><i aria-hidden="true" />Stato</a>;
 }

@@ -41,10 +41,10 @@ test("keeps production metadata and portable scripts", async () => {
     readFile(new URL("../package.json", import.meta.url), "utf8"),
     readFile(new URL("../app/components/SiteChrome.tsx", import.meta.url), "utf8"),
   ]);
-  assert.match(layout, /NexusNXS — AI privata, protetta e connessa/);
+  assert.match(layout, /NexusNXS — L’assistente AI open source/);
   assert.match(layout, /https:\/\/nexusnxs\.com/);
   assert.match(layout, /manifest\.webmanifest/);
-  assert.match(layout, /<html lang="it">/);
+  assert.match(layout, /<html lang=\{language\(\)\}/);
   assert.match(packageJson, /cross-env WRANGLER_LOG_PATH=/);
   assert.match(chrome, /SiteImage/);
   assert.match(chrome, /HardNavigationLink/);

@@ -13,9 +13,9 @@ test("ogni foto pubblicata è usata e ha le dimensioni dichiarate", async () => 
   const photos = await json("product-photos.json");
   const component = await readFile(new URL("../app/components/ProductPhoto.tsx", import.meta.url), "utf8");
   const folder = new URL("../public/products/", import.meta.url), files = await readdir(folder);
-  assert.deepEqual(files.sort(), ["desktop-code.webp", "desktop-conversation.webp", "desktop-home.webp", "desktop-search.webp"]);
+  assert.deepEqual(files.sort(), ["code", "conversation", "home", "search"].flatMap((view) => [`desktop-${view}-en.webp`, `desktop-${view}.webp`]));
   for (const file of files) {
-    assert.ok(component.includes(`${file.slice(8, -5)}: "`), file);
+    assert.ok(component.includes(`${file.slice(8, -5).replace(/-en$/, "")}: "`), file);
     const bytes = await readFile(new URL(file, folder));
     // WebP esteso (VP8X): larghezza e altezza, meno uno, dal byte 24. Le foto sono scattate a doppia densità.
     assert.equal(bytes.toString("latin1", 12, 16), "VP8X", file);

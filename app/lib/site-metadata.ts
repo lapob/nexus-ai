@@ -13,6 +13,6 @@ export type Metadata = {
 /** `modules`: i pezzi della sola pagina richiesta, da scaricare insieme all'avvio. */
 export type SiteAssets = { script: string; styles: string[]; modules: string[] };
 export type StatusSnapshot = { online: boolean; checkedAt: string; checkedAtLabel: string };
-export type SiteDocumentData = { pathname: string; nonce?: string; assets: SiteAssets; status?: StatusSnapshot; failed?: boolean; globalFailed?: boolean };
+export type SiteDocumentData = { pathname: string; lang: string; dictionary?: string; nonce?: string; assets: SiteAssets; status?: StatusSnapshot; failed?: boolean; globalFailed?: boolean };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type SiteView = { Page: ComponentType<any>; metadata: Metadata };

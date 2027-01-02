@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "./SiteImage";
+import { t } from "../../i18n/locale";
 
 export type NexusPresenceState =
   | "online"
@@ -19,7 +20,7 @@ const presenceLabels: Record<NexusPresenceState, string> = {
   degraded: "Servizio parziale",
   offline: "NexusNXS non è raggiungibile",
   error: "Controlliamo insieme",
-  "not-found": "Contesto non trovato",
+  "not-found": "Qui non c’è niente",
 };
 
 export function NexusPresence({
@@ -42,7 +43,7 @@ export function NexusPresence({
       data-nexus-presence
       data-state={state}
       role="img"
-      aria-label={`Presenza NexusNXS · ${presenceLabels[state]}`}
+      aria-label={t("Presenza NexusNXS · {0}", t(presenceLabels[state]))}
     >
       <canvas aria-hidden="true" />
       <span className="nexus-presence__core" aria-hidden="true">

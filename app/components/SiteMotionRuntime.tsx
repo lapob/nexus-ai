@@ -45,7 +45,6 @@ const REVEAL_SELECTOR = [
   ".service-list > div",
   ".verify-guide",
   ".report-band",
-  ".release-notes > article",
   ".footer-links > div",
 ].join(",");
 

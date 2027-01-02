@@ -3,7 +3,7 @@ import { Activity, Cloud } from "lucide-react";
 import { SiteFooter } from "../components/SiteChrome";
 import type { StatusSnapshot } from "../lib/site-metadata";
 
-export const metadata: Metadata = { title: "NexusNXS Status — Stato dei servizi", description: "Disponibilità in tempo reale di NexusNXS.", alternates:{canonical:"/status"}, openGraph: { title: "NexusNXS Status", description: "Stato dei servizi NexusNXS.", images: [] }, twitter: { title: "NexusNXS Status", description: "Stato dei servizi NexusNXS.", images: [] } };
+export const metadata: Metadata = { title: "Stato — NexusNXS", description: "NexusNXS è disponibile adesso?", alternates:{canonical:"/status"}, openGraph: { title: "NexusNXS Status", description: "Stato dei servizi NexusNXS.", images: [] }, twitter: { title: "NexusNXS Status", description: "Stato dei servizi NexusNXS.", images: [] } };
 
 export default function Status({ status }: { status: StatusSnapshot }) { const checkedAt = status.checkedAtLabel;
   const services = [

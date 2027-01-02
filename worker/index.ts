@@ -195,7 +195,7 @@ const AI_CSP_REPORT_PATH = "/api/csp-report";
 const AI_REPORTING_ENDPOINTS = `csp="${AI_CSP_REPORT_PATH}"`;
 
 function aiOfflineHtml(nonce: string): string {
-  return publicAiShell.replace(/<(script|style)(?=[\s>])/g, `<$1 nonce="${nonce}"`);
+  return publicAiShell.replace(/<(script|style|link)(?=[\s>])/g, `<$1 nonce="${nonce}"`);
 }
 
 function isAiNavigation(request: Request): boolean {

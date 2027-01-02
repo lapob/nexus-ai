@@ -23,15 +23,19 @@ const kib = (bytes) => Math.round(bytes / 102.4) / 10;
 // ha un budget proprio, separato da quello di una navigazione sul sito.
 const site = (file) => !file.relative.startsWith("ai-assets/");
 const ai = (file) => file.relative.startsWith("ai-assets/");
-const aiEntry = files.filter((file) => ai(file) && /^ai-assets\/index-[A-Za-z0-9_-]+\.js$/.test(file.relative));
+const aiEntry = files.filter((file) => ai(file) && /^ai-assets\/start-[A-Za-z0-9_-]+\.js$/.test(file.relative));
+// Chi arriva ne scarica una sola: il tetto vale per la più pesante.
+const isLanguage = (file) => /^ai-assets\/lang-[\w-]+\.js$/.test(file.relative);
+const heaviestLanguage = Math.max(0, ...files.filter(isLanguage).map((file) => file.bytes));
+const heaviestSiteLanguage = Math.max(0, ...files.filter((file) => /^assets\/lang-[\w-]+\.json$/.test(file.relative)).map((file) => file.bytes));
 const isPage = (file) => /^assets\/page-[\w-]+\.js$/.test(file.relative);
 const heaviestPage = Math.max(0, ...files.filter(isPage).map((file) => file.bytes));
 const checks = [
   // Ciò che scarica davvero una visita: avvio, blocco comune e la pagina più pesante.
   { label: "JavaScript di una pagina", actual: sum((file) => /^assets\/(?:entry-client|shared)-[\w-]+\.js$/.test(file.relative)) + heaviestPage, maximum: 320 * 1024 },
   { label: "JavaScript del sito", actual: sum((file) => site(file) && file.relative.endsWith(".js")), maximum: 400 * 1024 },
-  // 334 KiB dal 27/12/2026: il testo che scorre e la pagina che lo accompagna devono esserci dalla prima risposta.
-  { label: "AI: modulo d'ingresso", actual: aiEntry.length === 1 ? aiEntry[0].bytes : 0, maximum: 334 * 1024 },
+  // 338 KiB dal 2/1/2027: ogni testo passa dal dizionario della lingua scelta.
+  { label: "AI: modulo d'ingresso", actual: aiEntry.length === 1 ? aiEntry[0].bytes : 0, maximum: 338 * 1024 },
   // 530 KiB dal 13/12/2026: progetti sincronizzati, spazio Codice e set completo di icone, tutti su richiesta
   // (il modulo d'ingresso, che decide la velocità del primo disegno, è sceso e resta sotto il proprio tetto).
   // 550 KiB dal 13/12/2026 (sera): Cerca a popup, Nexo, palette e impostazioni a sezioni, tutti moduli su richiesta.
@@ -42,7 +46,9 @@ const checks = [
   // 640 KiB dal 25/12/2026 (sera): traduzione dei documenti e confronto dei rami, 23 KiB scaricati solo aprendoli.
   // 695 KiB dal 31/12/2026: file Excel, Word e CSV creati nel browser; arrivano solo quando se ne chiede uno.
   // 655 KiB dal 25/12/2026 (notte): documenti a due lingue e unione dei rami, 13 KiB scaricati solo usandoli. Il tetto d'ingresso resta 332.
-  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js")), maximum: 695 * 1024 },
+  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js") && !isLanguage(file)), maximum: 695 * 1024 },
+  { label: "AI: una lingua", actual: heaviestLanguage, maximum: 110 * 1024 },
+  { label: "Sito: una lingua", actual: heaviestSiteLanguage, maximum: 90 * 1024 },
   // nexus-operational.css appartiene alla pagina statica di fallback e non
   // viene caricato insieme al bundle applicativo: sommarli falserebbe il peso
   // di una singola navigazione reale.

@@ -7,11 +7,12 @@ import { CopyLinkButton } from "../components/CopyLinkButton";
 import { FeedButton } from "../components/FeedButton";
 import { SITE_UPDATES } from "../lib/site-updates";
 import { updateAnchor } from "../lib/update-anchor";
+import { day } from "../../i18n/locale";
 
 export const metadata: Metadata = { title: "Novità — NexusNXS", description: "Le ultime funzioni di NexusNXS AI per web e PC, in ordine di uscita.", alternates: { canonical: "/novita" }, openGraph: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] }, twitter: { title: "Novità di NexusNXS", description: "Cosa è cambiato di recente.", images: [] } };
 
 export default function Updates() {
-  const months = [...new Set(SITE_UPDATES.map((item) => item.label.replace(/^\d+\s/, "")))];
+  const months = [...new Set(SITE_UPDATES.map((item) => item.date.slice(0, 7)))];
   return <main className="inner-page updates-page" id="main-content">
     <section className="updates-hero" data-cosmic-scene="right" data-cosmic-form="stream">
       <p className="eyebrow"><Sparkles size={14} /> Novità</p>
@@ -22,13 +23,13 @@ export default function Updates() {
         <FeedButton path={UPDATES_FEED_PATH} />
       </div>
     </section>
-    {months.map((month) => <section className="updates-month" key={month} aria-labelledby={`month-${month.replace(/\s/g, "-")}`}>
-      <h2 id={`month-${month.replace(/\s/g, "-")}`}>{month}</h2>
+    {months.map((month) => <section className="updates-month" key={month} aria-labelledby={`month-${month}`}>
+      <h2 id={`month-${month}`}>{day(`${month}-01`, { month: "long", year: "numeric" })}</h2>
       <ol className="updates-list">
-        {SITE_UPDATES.filter((item) => item.label.endsWith(month)).map((item) => {
+        {SITE_UPDATES.filter((item) => item.date.startsWith(month)).map((item) => {
           const anchor = updateAnchor(item);
           return <li key={anchor} id={anchor} className="reveal">
-            <time dateTime={item.date}>{item.label.replace(` ${month}`, "")}</time>
+            <time dateTime={item.date}>{day(item.date, { day: "numeric" })}</time>
             <div><span className="updates-tag" data-tag={item.tag}>{item.tag}</span><h3><a href={`#${anchor}`}>{item.title}</a><CopyLinkButton anchor={anchor} title={item.title} /></h3><p>{item.text}</p></div>
           </li>;
         })}

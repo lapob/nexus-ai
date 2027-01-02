@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, Code2, CornerDownLeft, FileText, House, Monitor, Rss, Search, ShieldCheck, Sparkles, X } from "lucide-react";
+import { day, t } from "../../i18n/locale";
 import { LATEST_UPDATES, updateAnchor, type SiteUpdate } from "../lib/update-anchor";
 
 type Entry = { href: string; label: string; hint: string; Icon: typeof House; keys?: string };
@@ -11,7 +12,7 @@ type Group = { title: string; entries: readonly Entry[] };
 const PAGES: readonly Entry[] = [
   { href: "https://github.com/lapob/nexus-ai", label: "Codice sorgente", hint: "Per creare la tua AI", Icon: Code2, keys: "github open source ai chat prova assistente installa" },
   { href: "/desktop", label: "App per PC", hint: "NexusNXS per Windows", Icon: Monitor, keys: "windows desktop computer foto" },
-  { href: "/downloads", label: "Download", hint: "Versioni e impronte", Icon: ArrowDownToLine, keys: "scarica installa release verificate" },
+  { href: "/downloads", label: "Download", hint: "L’ultima versione", Icon: ArrowDownToLine, keys: "scarica installa release verificate" },
   { href: "/novita", label: "Novità", hint: "Cosa è cambiato", Icon: Sparkles, keys: "news aggiornamenti changelog nuovo" },
   { href: "/status", label: "Stato dei servizi", hint: "Se è disponibile adesso", Icon: Activity, keys: "online uptime funziona disponibilità" },
   { href: "/security", label: "Sicurezza", hint: "I tuoi dati e i tuoi permessi", Icon: ShieldCheck, keys: "sicurezza vulnerabilità protezione" },
@@ -23,8 +24,8 @@ const PAGES: readonly Entry[] = [
 const QUICK = 6;
 
 const fold = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-const asEntry = (item: SiteUpdate): Entry => ({ href: `/novita#${updateAnchor(item)}`, label: item.title, hint: item.label.replace(/ \d{4}$/, ""), Icon: Sparkles });
-const START: readonly Group[] = [
+const asEntry = (item: SiteUpdate): Entry => ({ href: `/novita#${updateAnchor(item)}`, label: item.title, hint: day(item.date, { day: "numeric", month: "long" }), Icon: Sparkles });
+const start = (): readonly Group[] => [
   { title: "Pagine", entries: PAGES.slice(0, QUICK) },
   { title: "Ultime novità", entries: LATEST_UPDATES.map(asEntry) },
 ];
@@ -32,11 +33,11 @@ const START: readonly Group[] = [
 /** Trova chi contiene tutte le parole scritte; prima i titoli che iniziano così. */
 function search(typed: string, all: readonly SiteUpdate[]): readonly Group[] {
   const words = fold(typed).split(/\s+/).filter(Boolean);
-  if (!words.length) return START;
+  if (!words.length) return start();
   const has = (text: string) => { const folded = fold(text); return words.every((word) => folded.includes(word)); };
   const rank = (label: string) => fold(label).startsWith(words[0]) ? 0 : has(label) ? 1 : 2;
-  const pages = PAGES.filter((item) => has(`${item.label} ${item.hint} ${item.keys}`)).sort((a, b) => rank(a.label) - rank(b.label)).slice(0, 4);
-  const updates = all.filter((item) => has(`${item.title} ${item.text}`)).sort((a, b) => rank(a.title) - rank(b.title)).slice(0, 3).map(asEntry);
+  const pages = PAGES.filter((item) => has(`${t(item.label)} ${t(item.hint)} ${item.label} ${item.keys}`)).sort((a, b) => rank(t(a.label)) - rank(t(b.label))).slice(0, 4);
+  const updates = all.filter((item) => has(`${t(item.title)} ${t(item.text)}`)).sort((a, b) => rank(t(a.title)) - rank(t(b.title))).slice(0, 3).map(asEntry);
   return [{ title: "Pagine", entries: pages }, { title: "Novità", entries: updates }].filter((group) => group.entries.length);
 }
 

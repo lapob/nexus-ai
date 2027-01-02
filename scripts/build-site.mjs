@@ -1,5 +1,6 @@
 import { build } from "vite";
-import { readFile, unlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { SITE_UPDATES } from "../app/lib/site-updates.ts";
 
 const latest = { __NEXUS_LATEST_UPDATES__: JSON.stringify(SITE_UPDATES.slice(0, 2)) };
@@ -25,6 +26,17 @@ function chunksOf(key, found = new Set()) {
   for (const imported of manifest[key].imports ?? []) chunksOf(imported, found);
   return found;
 }
+// Un file per lingua, con l’inglese sotto: dove manca una parola si legge quella.
+const dictionary = async (code) => JSON.parse(await readFile(`i18n/lang/${code}.json`, "utf8"));
+const { legal, ...english } = await dictionary("en");
+const languages = {};
+for (const name of (await readdir("i18n/lang")).sort()) {
+  const code = name.replace(/\.json$/, "");
+  const text = JSON.stringify({ ...english, ...legal, ...(code === "en" ? {} : await dictionary(code)) });
+  const file = `assets/lang-${code}-${createHash("sha256").update(text).digest("hex").slice(0, 8)}.json`;
+  await writeFile(`dist/client/${file}`, text);
+  languages[code] = `/${file}`;
+}
 const common = (entry.imports ?? []).flatMap((key) => [...chunksOf(key)]);
 const files = (keys) => [...new Set(keys)].map((key) => `/${manifest[key].file}`);
 const pages = {};
@@ -36,7 +48,7 @@ if (Object.keys(pages).length !== 9) throw new Error("Missing site page chunks")
 await unlink("dist/client/.vite/manifest.json");
 await build({
   publicDir: false,
-  define: { ...latest, __NEXUS_SITE_ASSETS__: JSON.stringify({ script: `/${entry.file}`, styles: [...styles], pages, common: files(common) }) },
+  define: { ...latest, __NEXUS_SITE_ASSETS__: JSON.stringify({ script: `/${entry.file}`, styles: [...styles], pages, common: files(common), languages }) },
   ssr: { target: "webworker", noExternal: true },
   build: { ssr: "worker/index.ts", outDir: "dist/server", rollupOptions: { output: { entryFileNames: "index.js" } } },
 });

@@ -11,13 +11,16 @@ import { HardNavigationLink } from "./components/HardNavigationLink";
 import { SiteHeader } from "./components/SiteChrome";
 import { PRIMARY_NAV_ITEMS } from "./lib/site-navigation";
 import { EARLY_TAP_SCRIPT } from "./lib/early-tap";
+import { language } from "../i18n/locale";
+
+const RIGHT_TO_LEFT = new Set(["ar", "fa", "he", "ur"]);
 
 export const viewport = { themeColor: "#020405", colorScheme: "dark" };
 
 export function generateMetadata() {
   const origin = "https://nexusnxs.com";
-  const title = "NexusNXS — AI privata, protetta e connessa";
-  const description = "AI per PC e web, con NexusNXS Core, accessi revocabili e continuità protetta tra dispositivi.";
+  const title = "NexusNXS — L’assistente AI open source";
+  const description = "Risponde, crea e fa, sul tuo PC e nel browser. Nella tua lingua.";
   return {
     metadataBase: new URL("https://nexusnxs.com"),
     title,
@@ -33,7 +36,7 @@ export function generateMetadata() {
       shortcut: "/nexus-icon.png?v=nexusnxs-4",
       apple: [{ url: "/nexus-icon-full.png?v=nexusnxs-4", sizes: "512x512", type: "image/png" }],
     },
-    openGraph: { title, description, type: "website", url: origin, siteName: "NexusNXS", locale: "it_IT", images: [{ url: `${origin}/og.png`, width: 1200, height: 630, alt: "NexusNXS — AI privata, protetta e connessa" }] },
+    openGraph: { title, description, type: "website", url: origin, siteName: "NexusNXS", locale: "it_IT", images: [{ url: `${origin}/og.png`, width: 1200, height: 630, alt: title }] },
     twitter: { card: "summary_large_image", title, description, images: [`${origin}/og.png`] },
   };
 }
@@ -46,7 +49,7 @@ export default function RootLayout({ children, nonce, pathname, head, tail }: Re
   tail?: React.ReactNode;
 }>) {
   return (
-    <html lang="it">
+    <html lang={language()} dir={RIGHT_TO_LEFT.has(language()) ? "rtl" : undefined}>
       <head>{head}
         <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         {/* This stylesheet is also consumed by the static offline shell. */}
