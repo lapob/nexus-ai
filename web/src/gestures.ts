@@ -11,6 +11,8 @@ const SYSTEM_EDGE = 24; // px riservati al gesto "Indietro" di Android
 const DISTANCE = 56;    // spostamento minimo
 const MAX_TIME = 650;   // ms: oltre è un trascinamento, non un gesto
 const OWN_FINGER = 'textarea, input, [role="tablist"], [data-no-swipe], .gen-compare';
+/** Il dito misurato nel verso della lingua: aprire il menu è sempre «dal suo lato verso il centro». */
+const along = (x: number) => document.documentElement.dir === 'rtl' ? window.innerWidth - x : x;
 const ROWS = '.categories, .suggestions';
 const ROW_MARGIN = 18;  // px: chi manca di poco una riga che scorre voleva comunque quella
 
@@ -35,7 +37,10 @@ function ownsFinger(target: Element | null, y: number): boolean {
 /** C'è ancora qualcosa da scorrere in quella direzione? Se no il browser prenderebbe il gesto per «Indietro» e lascerebbe la pagina. */
 function hasRoom(target: Element | null, dx: number): boolean {
   for (let node = target; node && node !== document.body; node = node.parentElement) {
-    const room = dx > 0 ? node.scrollLeft : node.scrollWidth - node.clientWidth - node.scrollLeft;
+    const wide = node.scrollWidth - node.clientWidth;
+    // Da destra a sinistra lo scorrimento parte da zero e va in negativo.
+    const passed = getComputedStyle(node).direction === 'rtl' ? wide + node.scrollLeft : node.scrollLeft;
+    const room = dx > 0 ? passed : wide - passed;
     if (room > 1 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return true;
   }
   return false;
@@ -66,12 +71,12 @@ export function attachSwipeGestures(live: { current: { state: SwipeState; action
       const target = event.target instanceof Element ? event.target : null;
       axis = null;
       held = false;
-      start = { x: touch.clientX, y: touch.clientY, t: performance.now(), inPanel: Boolean(target?.closest('.doc-panel, .panel')), inScroller: ownsFinger(target, touch.clientY) };
+      start = { x: along(touch.clientX), y: touch.clientY, t: performance.now(), inPanel: Boolean(target?.closest('.doc-panel, .panel')), inScroller: ownsFinger(target, touch.clientY) };
     };
     const up = (event: TouchEvent) => {
       if (!start) return;
       const touch = event.changedTouches[0];
-      const intent = swipeIntent(start, { x: touch.clientX, y: touch.clientY, t: performance.now() }, live.current.state, compact.matches);
+      const intent = swipeIntent(start, { x: along(touch.clientX), y: touch.clientY, t: performance.now() }, live.current.state, compact.matches);
       start = null;
       if (!intent) return;
       live.current.actions[intent]();
@@ -83,9 +88,9 @@ export function attachSwipeGestures(live: { current: { state: SwipeState; action
       if (held && event.cancelable) event.preventDefault();
       if (!start || axis) return;
       const touch = event.touches[0];
-      axis = swipeAxis(touch.clientX - start.x, touch.clientY - start.y);
+      axis = swipeAxis(along(touch.clientX) - start.x, touch.clientY - start.y);
       if (axis === 'y') start = null;
-      else if (axis && event.cancelable && !hasRoom(event.target instanceof Element ? event.target : null, touch.clientX - start.x)) { held = true; event.preventDefault(); }
+      else if (axis && event.cancelable && !hasRoom(event.target instanceof Element ? event.target : null, touch.clientX - along(start.x))) { held = true; event.preventDefault(); }
     };
     document.addEventListener('touchmove', move, { passive: false });
     document.addEventListener('touchstart', down, { passive: true });

@@ -55,7 +55,7 @@ export const CATEGORIES: Category[] = [
     'Trova i rischi nascosti di questo contratto '
   ] },
   // Generatore di immagini locale: «Genera un'immagine» passa dal disegnatore sul server.
-  { id: 'imagine', label: 'Immagina', icon: 'image', prompts: [
+  { id: 'imagine', label: 'Immagini', icon: 'image', prompts: [
     'Genera un’immagine di una città sospesa tra le nuvole al tramonto',
     'Genera un’immagine di un astronauta che legge in una biblioteca antica',
     'Genera un’immagine di una volpe di cristallo in una foresta innevata, luce blu',

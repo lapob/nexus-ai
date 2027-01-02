@@ -75,7 +75,7 @@ export function SearchDialog({ onPick, onClose, initialFilter = 'all' }: { onPic
         exit={{ opacity: 0, scale: 0.985, y: -6, transition: { duration: 0.14 } }} transition={{ ...SPRING, stiffness: 500 }}>
         <label className="search-field">
           <Icon name="search" size={19} />
-          <input ref={field} type="search" autoFocus value={query} placeholder="Cerca nelle chat e nelle sessioni di codice" aria-label="Cerca nelle conversazioni"
+          <input ref={field} type="search" autoFocus value={query} placeholder="Cerca" aria-label="Cerca nelle conversazioni"
             role="combobox" aria-expanded="true" aria-controls="search-results" aria-activedescendant={rows[index] ? `search-${rows[index].item.id}` : undefined}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {

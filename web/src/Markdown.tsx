@@ -195,7 +195,7 @@ function CodeBlock({ language, text, open }: { language: string; text: string; o
 
 export const Markdown = memo(function Markdown({ text, sources = [] }: { text: string; sources?: CitationSource[] }) {
   return (
-    <Citations.Provider value={sources}><div className="markdown">
+    <Citations.Provider value={sources}><div className="markdown" dir="auto">
       {parseBlocks(text).map((block, index) => {
         const key = `b${index}`;
         switch (block.kind) {

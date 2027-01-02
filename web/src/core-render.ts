@@ -202,7 +202,8 @@ function canvasRenderer(canvas: Surface, density: () => number): Renderer | null
         const f = fade(sx, sy, landed);
         if (f < 0.002) continue;
         const front = Math.min(1, Math.max(0, p.z * 0.5 + 0.5));
-        const size = (0.9 + 1.5 * grain + 0.7 * front) * dpr * (0.8 + 0.4 * energy) * (0.35 + 0.65 * f);
+        // Su una superficie ridotta un grano sotto il pixel si spegnerebbe: resta visibile.
+        const size = Math.max(1.1 * (0.35 + 0.65 * f), (0.9 + 1.5 * grain + 0.7 * front) * dpr * (dpr < 1.5 ? 1.5 : 1) * (0.8 + 0.4 * energy) * (0.35 + 0.65 * f));
         const veil = 0.5 + 0.5 * Math.sin(p.x * 2.1 + p.y * 3.2 + time * 0.33);
         context.globalAlpha = Math.min(1, Math.max(0, (0.3 + 0.7 * front) * (0.7 + 0.4 * energy) * (0.65 + 0.6 * veil) * (1 + 1.5 * p.wave) * (1 - 0.26 * Math.abs(b)) * (1 + 1.4 * wv) * f * react.glow * (0.16 + 0.84 * landed) * Math.min(1, birth * 12)));
         context.fillRect(sx - size / 2, sy - size / 2, size, size);
