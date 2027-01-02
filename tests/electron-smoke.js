@@ -30,6 +30,8 @@ function reserveDebugPort() {
 function launchElectron() {
   const launchArguments = [
     ...(packagedExecutable ? [] : ['.']),
+    // L'app segue la lingua del dispositivo: il contratto cerca etichette italiane.
+    '--lang=it',
     `--remote-debugging-port=${debugPort}`,
     `--user-data-dir=${smokeProfile}`
   ];
