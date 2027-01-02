@@ -46,7 +46,8 @@ const checks = [
   // 640 KiB dal 25/12/2026 (sera): traduzione dei documenti e confronto dei rami, 23 KiB scaricati solo aprendoli.
   // 695 KiB dal 31/12/2026: file Excel, Word e CSV creati nel browser; arrivano solo quando se ne chiede uno.
   // 655 KiB dal 25/12/2026 (notte): documenti a due lingue e unione dei rami, 13 KiB scaricati solo usandoli. Il tetto d'ingresso resta 332.
-  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js") && !isLanguage(file)), maximum: 695 * 1024 },
+  // 705 KiB dal 2/1/2027: interfaccia e risposte nella lingua del dispositivo; i testi delle lingue si contano a parte. Il tetto d'ingresso resta 338.
+  { label: "AI: JavaScript totale", actual: sum((file) => ai(file) && file.relative.endsWith(".js") && !isLanguage(file)), maximum: 705 * 1024 },
   { label: "AI: una lingua", actual: heaviestLanguage, maximum: 110 * 1024 },
   { label: "Sito: una lingua", actual: heaviestSiteLanguage, maximum: 90 * 1024 },
   // nexus-operational.css appartiene alla pagina statica di fallback e non
