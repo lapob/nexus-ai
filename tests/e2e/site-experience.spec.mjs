@@ -794,11 +794,14 @@ test("every route passes WCAG 2.2 AA and best-practice checks on a phone, with m
   await context.close();
 });
 
-test("back to top appears on the way down, clears the footer and returns to the start", async ({ page }) => {
+test("back to top waits for the end or a step back, clears the footer and returns to the start", async ({ page }) => {
   for (const [width, height] of [[1440, 900], [390, 844], [844, 390]]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
     const button = page.locator(".nxs-to-top");
+    await expect(button).toBeHidden();
+    await page.evaluate(() => scrollTo({ top: innerHeight * 2, behavior: "instant" }));
+    await page.waitForTimeout(200);
     await expect(button).toBeHidden();
     await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
     await expect(button).toBeVisible();

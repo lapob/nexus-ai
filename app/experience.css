@@ -107,7 +107,7 @@
 }
 
 @media (max-width: 1024px) {
-  #site-content { padding-left: 0; }
+  #site-content { padding-inline-start: 0; }
 }
 
 
@@ -188,7 +188,7 @@
   }
 
   .release-actions { justify-items: start; }
-  .release-list .release-actions > small { max-width: 54ch; justify-self: start; text-align: left; }
+  .release-list .release-actions > small { max-width: 54ch; justify-self: start; text-align:start; }
 }
 
 @media (max-width: 560px) {
@@ -285,7 +285,7 @@
 
   .status-banner time {
     width: 100%;
-    margin-left: 18px;
+    margin-inline-start: 18px;
   }
 
   .service-list > div {

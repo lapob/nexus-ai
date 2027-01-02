@@ -8,7 +8,7 @@ body { background: radial-gradient(ellipse at 50% 45%, #020607 18%, #09171d 100%
 .product-image-dialog { position:fixed; inset:0; margin:auto; width:fit-content; max-width:96vw; max-height:94dvh; padding:48px 12px 12px; border:1px solid #6caaaa55; border-radius:14px; background:#071214; overflow:auto; }
 .product-image-dialog::backdrop { background:#010607ed; }
 .product-image-dialog img { display:block; max-width:100%; max-height:calc(94dvh - 64px); width:auto; height:auto; object-fit:contain; }
-.product-image-close { position:absolute; right:10px; top:4px; min-height:40px; padding:0 14px; border:0; border-radius:8px; color:#e0eeee; background:#153034; cursor:pointer; }
+.product-image-close { position:absolute; inset-inline-end:10px; top:4px; min-height:40px; padding:0 14px; border:0; border-radius:8px; color:#e0eeee; background:#153034; cursor:pointer; }
 .astral-interlude, .astral-hero .home-neural-core { cursor: grab; }
 .nxs-field-dragging, .nxs-field-dragging * { cursor: grabbing !important; }
 .home-continuum, .inner-page { background: transparent; }
@@ -57,13 +57,13 @@ html { scroll-padding-top: 96px; }
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  padding: 76px clamp(24px, 2vw, 48px) 44px;
+  padding: 76px max(var(--page-pad), calc((100vw - var(--content-max)) / 2)) 44px;
   gap: 0;
   text-align: center;
   overflow: clip;
 }
 .astral-hero__track { min-height: 128svh; }
-.astral-hero__scene { position: sticky; top: 76px; min-height: calc(100svh - 100px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 66vw) minmax(0, 1fr); align-items: center; flex: 0; width: 100%; }
+.astral-hero__scene { position: sticky; top: 76px; min-height: calc(100svh - 100px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(66svh, 62%)) minmax(0, 1fr); align-items: center; flex: 0; width: 100%; }
 .home-continuum .astral-hero > .astral-hero__track { width: 100%; margin-inline: 0; }
 .astral-hero__scene .hero-entry { grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 2; padding: 16px 24px 24px; text-align: center; }
 .hero-entry p { margin: 0 0 14px; font-size: 16px; color: #b8cacc; }
@@ -72,7 +72,7 @@ html { scroll-padding-top: 96px; }
 .astral-hero .hero-product-name {
   display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; grid-row: 1; margin: 0; z-index: 2;
   font-size: clamp(36px, 4.1vw, 68px); line-height: 1.15; font-weight: 500; letter-spacing: -.07em;
-  pointer-events: none;
+  pointer-events: none; direction: ltr;
 }
 .home-continuum .astral-hero h1.hero-product-name { width: 100% !important; max-width: none !important; margin-inline: 0 !important; }
 .hero-word { display: inline-flex; justify-content: flex-start; white-space: nowrap; }
@@ -95,7 +95,7 @@ html { scroll-padding-top: 96px; }
 
 
 .narrative-copy { position: relative; max-width: 660px; margin: 0 auto 0 max(var(--page-pad), calc((100vw - var(--content-max)) / 2)); padding: clamp(80px, 10vw, 150px) 0; }
-.narrative-copy--right { margin-left: auto; margin-right: max(var(--page-pad), calc((100vw - var(--content-max)) / 2)); }
+.narrative-copy--right { margin-inline-start: auto; margin-inline-end: max(var(--page-pad), calc((100vw - var(--content-max)) / 2)); }
 .narrative-copy h2 { margin: 0 0 32px; }
 .narrative-copy > p, .narrative-app-copy > p { max-width: 51ch; font-size: clamp(17px, 1.5vw, 21px); line-height: 1.7; color: #a4bbbe; margin-bottom: 24px; }
 .narrative-copy .text-link, .narrative-app-copy .text-link { display: inline-flex; align-items: center; gap: 14px; min-height: 44px; font-size: 14px; color: #b9eff0; }
@@ -125,7 +125,7 @@ html { scroll-padding-top: 96px; }
 .narrative-page .one-nexus { padding-block: clamp(56px, 8vw, 120px); min-height: 0; }
 .product-narrative .feature-grid { border: 0; background: none; }
 .product-narrative .feature-grid > article { border: 0; background: none; box-shadow: none; }
-.premium-footer .footer-bottom { border-top-color: transparent; }
+.premium-footer .footer-bottom { border-top-color: transparent; padding-top: 48px; }
 
 @media (max-width: 1100px) and (min-width: 801px) {
   .astral-hero__scene { grid-template-columns: minmax(0, 1fr) minmax(0, 58vw) minmax(0, 1fr); }
