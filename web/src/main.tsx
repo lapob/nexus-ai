@@ -8,7 +8,7 @@ import { chosenLanguage, pickLanguage } from './language';
 import { setLanguage } from './locale';
 
 const code = pickLanguage([chosenLanguage(), ...(navigator.languages ?? [navigator.language])].filter(Boolean));
-document.documentElement.lang = code;
-document.documentElement.dir = /^(?:ar|he|fa|ur)$/.test(code) ? 'rtl' : 'ltr';
+const page = (used: string) => { document.documentElement.lang = used; document.documentElement.dir = /^(?:ar|he|fa|ur)$/.test(used) ? 'rtl' : 'ltr'; };
+page(code);
 const words = code === 'it' ? null : dictionaries[code]().then((module) => module.default, () => null);
-void Promise.resolve(words).then((found) => { setLanguage(code, found); return import('./start'); });
+void Promise.resolve(words).then((found) => { setLanguage(code, found); if (!found) page('it'); return import('./start'); });
