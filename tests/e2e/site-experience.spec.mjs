@@ -441,7 +441,7 @@ test("astral hero reserves separate space for text at mobile, tablet and desktop
   }
 });
 
-test("the homepage routes to the single live AI and local performance metrics never transmit", async ({ page }) => {
+test("the homepage routes to the single live AI and no page measures its visitors", async ({ page }) => {
   const requests = [];
   page.on("request", (request) => requests.push(request.url()));
   await page.goto("/", { waitUntil: "load" });
@@ -452,9 +452,6 @@ test("the homepage routes to the single live AI and local performance metrics ne
   await expect(page.getByText(/demo resta locale nel browser/i)).toHaveCount(0);
 
   await page.goto("/status", { waitUntil: "load" });
-  const metrics = page.locator(".client-performance");
-  await expect(metrics).toBeVisible();
-  await expect(metrics).toContainText("Privacy intatta");
   expect(requests.some((url) => /vitals|analytics|telemetry/iu.test(url))).toBe(false);
 });
 
