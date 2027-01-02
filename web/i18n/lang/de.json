@@ -945,7 +945,7 @@
   "Ho letto {0} pagine e ragionato per {1}": "{0} Seiten gelesen und {1} lang nachgedacht",
   "Ho cercato sul web e ragionato per {0}": "Im Web gesucht und {0} lang nachgedacht",
   "Lingua dell’interfaccia": "Oberflächensprache",
-  "Auto: la lingua del tuo dispositivo.": "Auto: Sprache deines Geräts",
+  "Auto: la lingua del tuo dispositivo.": "Auto: Sprache deines Geräts.",
   "Attiva JavaScript per usare NexusNXS AI.": "Aktiviere JavaScript, um NexusNXS AI zu nutzen."
  },
  "server": {

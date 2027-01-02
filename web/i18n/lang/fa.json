@@ -851,9 +851,9 @@
   "Che cosa è successo questa settimana nel mondo della scienza?": "این هفته در دنیای علم چه اتفاقی افتاد؟",
   "Quali film escono al cinema questo mese?": "چه فیلم‌هایی در این ماه در سینما اکران می‌شوند؟",
   "Notte fonda. Cosa ti frulla in testa?": "نیمه‌شب است. چه چیزی در ذهن داری؟",
-  "Buongiorno.": "صبح بخیر",
-  "Buon pomeriggio.": "بعد از ظهر بخیر",
-  "Buonasera.": "عصر بخیر",
+  "Buongiorno.": "صبح بخیر.",
+  "Buon pomeriggio.": "بعد از ظهر بخیر.",
+  "Buonasera.": "عصر بخیر.",
   "Online": "آنلاین",
   "In accensione": "در حال راه‌اندازی",
   "Connessione…": "در حال اتصال به سرویس…",
@@ -942,7 +942,7 @@
   "Ho letto {0} pagine e ragionato per {1}": "{0} صفحه خوانده شد و {1} ثانیه استدلال شد",
   "Ho cercato sul web e ragionato per {0}": "در وب جستجو شد و {0} ثانیه استدلال شد",
   "Lingua dell’interfaccia": "زبان رابط کاربری",
-  "Auto: la lingua del tuo dispositivo.": "خودکار: زبان دستگاه شما"
+  "Auto: la lingua del tuo dispositivo.": "خودکار: زبان دستگاه شما."
  },
  "server": {
   "Comprendo la richiesta e i suoi vincoli": "در حال درک درخواست و محدودیت‌ها",

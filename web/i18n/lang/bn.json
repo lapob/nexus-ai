@@ -943,7 +943,7 @@
   "Ho letto {0} pagine e ragionato per {1}": "{0}টি পেজ পড়েছি এবং {1}ক্ষণ ধরে চিন্তা করেছি",
   "Ho cercato sul web e ragionato per {0}": "ওয়েবে সার্চ করেছি এবং {0}ক্ষণ ধরে চিন্তা করেছি",
   "Lingua dell’interfaccia": "ইন্টারফেসের ভাষা",
-  "Auto: la lingua del tuo dispositivo.": "অটো: আপনার ডিভাইসের ভাষা",
+  "Auto: la lingua del tuo dispositivo.": "অটো: আপনার ডিভাইসের ভাষা।",
   "Attiva JavaScript per usare NexusNXS AI.": "NexusNXS AI ব্যবহার করতে JavaScript চালু করুন।"
  },
  "server": {

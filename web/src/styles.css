@@ -909,6 +909,9 @@
   /* Finestre e tablet: App misura lo spazio e sceglie il primo grado che sta intero (0 il più ricco, 6 il più raccolto).
      Il margine del nucleo tiene l'anello, più largo della sfera, lontano dal titolo e dalla barra in alto. */
   .welcome[data-fit] { --entity: clamp(180px, 25vh, 280px); padding-block: 0; gap: 14px; }
+  /* Scritture con segni sopra e sotto la riga: più aria, nulla di tagliato. */
+  .welcome > h2:lang(hi, mr, bn, ta, te, gu, th, ar, fa, ur) { line-height: 1.4; }
+  .welcome > h2 .accent { padding-block: .3em; }
   .welcome[data-fit] > .core-slot { width: var(--entity); margin-block: calc(var(--entity) * .2); }
   .welcome[data-fit] h2 { font-size: clamp(2rem, 3.4vw, 3.6rem); }
   .welcome[data-fit='1'] { --entity: 168px; gap: 12px; }

@@ -193,8 +193,8 @@
   "Togli {0} dalla lavagna": "Odstrániť {0} z tabule",
   "Scrivi un’idea…": "Napíš nápad…",
   "Testo della nota": "Text of the note",
-  "Chat senza messaggi.": "Chat bez správ",
-  "Chat non più presente su questo dispositivo.": "Tento chat už nie je v tomto zariadení",
+  "Chat senza messaggi.": "Chat bez správ.",
+  "Chat non più presente su questo dispositivo.": "Tento chat už nie je v tomto zariadení.",
   "Collega qui": "Odkaz sem",
   "Collega {0} a un altro nodo": "Prepojiť {0} s iným uzlom",
   "Spazio del browser pieno: togli qualche file dalla lavagna.": "Pamäť prehliadača je plná: odstráňte niektoré súbory z tabule.",
@@ -944,7 +944,7 @@
   "Ho letto {0} pagine e ragionato per {1}": "Prečítal som {0} stránok a uvažoval {1}",
   "Ho cercato sul web e ragionato per {0}": "Vyhľadal som na webe a uvažoval {0}",
   "Lingua dell’interfaccia": "Jazyk rozhrania",
-  "Auto: la lingua del tuo dispositivo.": "Auto: jazyk vášho zariadenia",
+  "Auto: la lingua del tuo dispositivo.": "Auto: jazyk vášho zariadenia.",
   "Attiva JavaScript per usare NexusNXS AI.": "Pre používanie NexusNXS AI si zapnite JavaScript."
  },
  "server": {

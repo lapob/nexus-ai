@@ -942,7 +942,7 @@
   "Ho letto {0} pagine e ragionato per {1}": "{0} पाने वाचली आणि {1} साठी विचार केला",
   "Ho cercato sul web e ragionato per {0}": "वेबवर शोधले आणि {0} साठी विचार केला",
   "Lingua dell’interfaccia": "इंटरफेसची भाषा",
-  "Auto: la lingua del tuo dispositivo.": "स्वयंचलित: तुमच्या डिव्हाइसची भाषा",
+  "Auto: la lingua del tuo dispositivo.": "स्वयंचलित: तुमच्या डिव्हाइसची भाषा.",
   "Attiva JavaScript per usare NexusNXS AI.": "NexusNXS AI वापरण्यासाठी JavaScript सुरू करा."
  },
  "server": {
