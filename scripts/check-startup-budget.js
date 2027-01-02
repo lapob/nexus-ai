@@ -21,12 +21,17 @@ const LIMIT = 385 * 1024;
 // Pannelli aperti di rado (es. Centro di controllo) possono stare in chunk pigri: non entrano
 // nell'avvio purché l'HTML carichi un solo script, senza modulepreload, e restino piccoli.
 const LAZY_LIMIT = 80 * 1024;
+/** I testi di una lingua: le scritture indiane occupano tre byte a lettera, e se ne scarica una sola, compressa a un quinto. */
+const LANGUAGE_LIMIT = 110 * 1024;
 const failures = [];
 if (!entry || entry.bytes > LIMIT) failures.push(`bundle oltre ${LIMIT / 1024} KiB (${entry?.bytes || 0} byte)`);
 const htmlScripts = html.match(/<script\b[^>]*\bsrc=/gi) || [];
 if (htmlScripts.length !== 1) failures.push(`l'avvio deve caricare un solo script, trovati ${htmlScripts.length}`);
 if (/modulepreload/i.test(html)) failures.push('chunk pigri precaricati nell HTML');
-for (const chunk of scripts.filter((file) => file !== entry)) if (chunk.bytes > LAZY_LIMIT) failures.push(`chunk pigro ${chunk.name} oltre ${LAZY_LIMIT / 1024} KiB`);
+for (const chunk of scripts.filter((file) => file !== entry)) {
+  const limit = /^lang-/.test(chunk.name) ? LANGUAGE_LIMIT : LAZY_LIMIT;
+  if (chunk.bytes > limit) failures.push(`chunk pigro ${chunk.name} oltre ${limit / 1024} KiB`);
+}
 const allSource = scripts.map((file) => fs.readFileSync(path.join(dist, file.name), 'utf8')).join('\n');
 if (/three\.module|WebGLRenderer|@react-three/.test(allSource)) failures.push('una libreria 3D è rientrata nel bundle');
 // Il motore del nucleo sta in un file solo, usato dal worker e dal ripiego nella pagina: mai duplicato nell'avvio.
