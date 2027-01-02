@@ -130,7 +130,8 @@ test('la build attuale è la pagina pubblica: nessuna interfaccia classica', () 
   assert.match(PUBLIC_AI_HTML, /<script type="module" src="\/assets\/index-[A-Za-z0-9_-]+\.js"><\/script>/);
   assert.doesNotMatch(PUBLIC_AI_HTML, /\sstyle="/);
   // Il documento porta solo il CSS: il JavaScript è in /assets, in cache permanente tra una visita e l'altra.
-  assert.ok(PUBLIC_AI_HTML.length < 200_000, 'documento entro 200 kB');
+  // 205 kB dal 2/1/2027 per la lettura da destra a sinistra: compresso viaggia in circa 31 kB.
+  assert.ok(PUBLIC_AI_HTML.length < 205_000, 'documento entro 205 kB');
   // Budget del modulo d'ingresso (prima 478 kB unico): le parti su richiesta restano fuori.
   const entry = /src="\/(assets\/index-[A-Za-z0-9_-]+\.js)"/.exec(PUBLIC_AI_HTML)[1];
   const size = fs.statSync(path.join(__dirname, '..', 'web-dist', entry)).size;
